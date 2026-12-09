@@ -84,13 +84,19 @@ window.addEventListener("unhandledrejection", (ev) => reportAsyncError(ev.reason
 // clicked later in the session is already covered.
 installPreloadRecovery();
 
-// Offline cache (stale-while-revalidate). The Tauri shell serves the same build
-// from a local filesystem origin where a service worker adds nothing.
+// Offline cache. The Tauri shell serves the same build from a local filesystem
+// origin, where a service worker adds nothing. `updateViaCache: "none"` makes
+// the browser re-fetch sw.js itself instead of trusting the HTTP cache, so a
+// changed caching strategy is picked up on the first visit after a deploy; the
+// worker serves the entry document network-first, which is what keeps a
+// returning visitor from being pinned to the previous build.
 if (!isTauri() && "serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register(swRegisterUrl()).catch(() => {
-      /* offline support is best effort */
-    });
+    navigator.serviceWorker
+      .register(swRegisterUrl(), { updateViaCache: "none" })
+      .catch(() => {
+        /* offline support is best effort */
+      });
   });
 }
 
