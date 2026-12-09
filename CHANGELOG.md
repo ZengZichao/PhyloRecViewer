@@ -5,8 +5,8 @@ versions are archived on Zenodo: the **concept DOI**
 (`10.5281/zenodo.23053317`) always resolves to the newest deposit, and each
 archived version carries its own immutable **version DOI**: v0.1.0 is
 `10.5281/zenodo.23053318`, v0.1.2 is `10.5281/zenodo.23653805`, v0.2.0 is
-`10.5281/zenodo.24108315` and v0.3.0 is `10.5281/zenodo.25008969`. There is no
-archived v0.1.1 release.
+`10.5281/zenodo.24108315`, v0.3.0 is `10.5281/zenodo.25008969` and v0.3.1 is
+`10.5281/zenodo.25011750`. There is no archived v0.1.1 release.
 
 ## [0.3.1] — 2026-12-09
 

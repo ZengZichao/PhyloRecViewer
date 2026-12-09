@@ -11,12 +11,11 @@ export const APP_NAME = "PhyloRecViewer";
 /** The current release. The working tree may be ahead of it. */
 export const ARCHIVED_RELEASE = "v0.3.1";
 /**
- * The immutable version DOI of the archived release named above. v0.3.1 is
- * deposited right after the tag; until its own DOI exists this points at the
- * previous version's, and the deposit step replaces it. The concept DOI
- * 10.5281/zenodo.23053317 resolves to the newest deposit either way.
+ * The immutable version DOI of the archived release named above. The concept
+ * DOI 10.5281/zenodo.23053317 resolves to the newest deposit, but a citation
+ * should point at the version that was actually used.
  */
-export const ARCHIVED_DOI = "10.5281/zenodo.25008969";
+export const ARCHIVED_DOI = "10.5281/zenodo.25011750";
 export const APP_CITATION =
   `Zeng, Z., & Wang, Y. (2026). ${APP_NAME} (${ARCHIVED_RELEASE}) [Computer software]. ` +
   `Zenodo. https://doi.org/${ARCHIVED_DOI}`;

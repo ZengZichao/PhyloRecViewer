@@ -9,9 +9,8 @@
 #     version DOI 10.5281/zenodo.24108315;
 #   * v0.3.0 — GitHub release 2026-12-09; Zenodo record deposited 2026-12-09,
 #     version DOI 10.5281/zenodo.25008969;
-#   * v0.3.1 — GitHub release 2026-12-09; Zenodo deposit follows the tag, and
-#     its version DOI is added here once it exists (the concept DOI below
-#     resolves to that deposit).
+#   * v0.3.1 — GitHub release 2026-12-09; Zenodo record deposited 2026-12-09,
+#     version DOI 10.5281/zenodo.25011750.
 # The concept DOI 10.5281/zenodo.23053317 resolves to the newest archived
 # version. There is no archived v0.1.1 release. The initial source commit
 # a65c8f3 (the revision behind the first measurement tables) is preserved by
@@ -19,7 +18,7 @@
 cff-version: 1.2.0
 message: >-
   Please cite: Zeng, Z., & Wang, Y. (2026). PhyloRecViewer (v0.3.1)
-  [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.23053317
+  [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25011750
 title: PhyloRecViewer
 abstract: "Offline, interactive recPhyloXML / NHX phylogenetic-reconciliation
   viewer: gene trees embedded in species tube-maps, three-level nesting,
@@ -35,11 +34,11 @@ authors:
     email: wyz@sjtu.edu.cn
     orcid: "https://orcid.org/0000-0001-8715-1386"
 repository-code: "https://github.com/ZengZichao/PhyloRecViewer"
-repository-artifact: "https://doi.org/10.5281/zenodo.25008969"
+repository-artifact: "https://doi.org/10.5281/zenodo.25011750"
 license: MIT
 version: "0.3.1"
 date-released: "2026-12-09"
-doi: "10.5281/zenodo.25008969"
+doi: "10.5281/zenodo.25011750"
 keywords:
   - phylogenetics
   - gene tree reconciliation

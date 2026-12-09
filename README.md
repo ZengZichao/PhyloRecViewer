@@ -126,14 +126,14 @@ src/
 
 If you use PhyloRecViewer in your research, please cite the current release:
 
-> Zeng, Z., & Wang, Y. (2026). *PhyloRecViewer* (v0.3.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25008969
+> Zeng, Z., & Wang, Y. (2026). *PhyloRecViewer* (v0.3.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25011750
 
-v0.3.0 was released on 2026-12-09; `10.5281/zenodo.25008969` is its immutable
+v0.3.1 was released on 2026-12-09; `10.5281/zenodo.25011750` is its immutable
 **version** DOI. The archive's **concept** DOI,
 https://doi.org/10.5281/zenodo.23053317, always resolves to the newest archived
-version. Earlier version DOIs are v0.2.0 = `10.5281/zenodo.24108315`,
-v0.1.2 = `10.5281/zenodo.23653805` and v0.1.0 = `10.5281/zenodo.23053318`; there
-is no archived v0.1.1 release.
+version. Earlier version DOIs are v0.3.0 = `10.5281/zenodo.25008969`,
+v0.2.0 = `10.5281/zenodo.24108315`, v0.1.2 = `10.5281/zenodo.23653805` and
+v0.1.0 = `10.5281/zenodo.23053318`; there is no archived v0.1.1 release.
 
 The machine-readable form is [CITATION.cff](./CITATION.cff).
 
