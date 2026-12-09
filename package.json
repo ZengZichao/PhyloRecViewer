@@ -1,6 +1,6 @@
 {
   "name": "phylorecviewer",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -54,7 +54,7 @@
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.8"
     }
   },
   "devDependencies": {

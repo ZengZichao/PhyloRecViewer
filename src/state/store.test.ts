@@ -510,6 +510,15 @@ describe("per-tab document isolation", () => {
 });
 
 describe("preference persistence", () => {
+  it("starts in English whatever the browser locale is", () => {
+    // The store is created once, at import time, and must not inspect
+    // `navigator.language`: a Chinese-locale browser used to open in Chinese.
+    // A user's own choice arrives later, from `prefs.locale` in main.tsx.
+    // `getInitialState`, not `getState`: earlier cases in this file switch the
+    // singleton to Chinese on purpose.
+    expect(useStore.getInitialState().locale).toBe("en");
+  });
+
   it("persists theme and locale to localStorage", () => {
     useStore.getState().setTheme("dark");
     useStore.getState().setLocale("en");

@@ -881,14 +881,15 @@ export const useStore = create<AppState>((set, get) => ({
     window.matchMedia?.("(prefers-color-scheme: dark)")?.matches
       ? "dark"
       : "light",
-  // Default-language rule: a ZH locale starts Chinese, everything else starts
-  // English. The old rule defaulted every non-English locale (fr, de, ja, ...)
-  // to Chinese, which is the first thing an international user saw.
-  locale:
-    typeof navigator !== "undefined" &&
-    (navigator.language ?? "").toLowerCase().startsWith("zh")
-      ? "zh"
-      : "en",
+  // Default language: English, in every browser and on every desktop platform.
+  // An earlier rule started Chinese when the operating-system locale began with
+  // `zh`; the application is an international resource whose users mostly read
+  // English, and the first screen a new user sees should not depend on how their
+  // machine happens to be configured. The switch is in the View menu and in the
+  // preferences dialog, and an explicit choice is remembered (main.tsx restores
+  // `prefs.locale` before the first render), so this only decides the initial
+  // value.
+  locale: "en",
   swapped: new Set<string>(),
   nestedSwapped: new Set<string>(),
   compareSwapped: new Set<string>(),

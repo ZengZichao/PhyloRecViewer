@@ -8,6 +8,42 @@ archived version carries its own immutable **version DOI**: v0.1.0 is
 `10.5281/zenodo.24108315` and v0.3.0 is `10.5281/zenodo.25008969`. There is no
 archived v0.1.1 release.
 
+## [0.3.1] — 2026-12-09
+
+A patch release: the application's behaviour is unchanged, except for the
+language every new user starts in, plus two things that only show up in
+deployment.
+
+### Default language is English
+
+- The interface now opens in **English** on every platform and in every browser.
+  An earlier rule started Chinese when the operating-system locale began with
+  `zh`; the switch is in the View menu and in the preferences dialog, and an
+  explicit choice is remembered, so this only decides the first screen. The
+  desktop bundle and the GitHub Pages deployment therefore start in English too.
+
+### A Pages redeploy now reaches a returning visitor
+
+- The service worker served every request — including the HTML entry document —
+  from its cache first. Because the entry names the hashed bundle of the
+  deployment it belongs to, a returning visitor kept loading the previous build:
+  the site was current on the server and stale in the browser. Navigations are
+  now network-first with the cache only as the offline fallback, the cache name
+  is versioned (`rpv-assets-v2`, so `activate` purges old entries), and
+  registration passes `updateViaCache: "none"`. `src/platform/serviceWorker.test.ts`
+  pins those properties, because `public/sw.js` is plain JavaScript that no
+  bundler or type checker inspects.
+
+### Dependencies
+
+- `cross-spawn`, `dompurify` and `minimatch` are raised to their patched
+  versions (`minimatch` through the `@typescript-eslint/typescript-estree`
+  override, now 11.0.8); `cookie` in the Rust tree moves 0.18.1 → 0.18.3.
+  `npm audit --omit=dev` now reports 0 vulnerabilities. What remains is
+  dev-only lint tooling at low severity, plus `glib` 0.18.5, which cannot move
+  to the patched 0.20 without leaving the tauri 2.11.5 → gtk 0.18 line; that one
+  is upstream-bound and accepted.
+
 ## [0.3.0] — 2026-12-09
 
 A correctness release. It changes results a user can see — which node count as a

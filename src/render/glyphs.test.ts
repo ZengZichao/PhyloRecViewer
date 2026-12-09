@@ -232,10 +232,10 @@ function drawn(svg: string): string[] {
 describe("the dictionary a figure is drawn in", () => {
   it("draws the dictionary it is handed, not the one the store started in", () => {
     // A figure is rendered through `renderToStaticMarkup`, where the zustand
-    // read behind `useT()` answers from `getInitialState()` - the language
-    // `navigator.language` gave the store when it was created - so the locale
-    // the user picked was invisible to the drawing while the legend, built from
-    // `currentDict()`, followed it. One artefact, two locales.
+    // read behind `useT()` answers from `getInitialState()` - the store's
+    // initial language, not the one the user picked - so the chosen locale was
+    // invisible to the drawing while the legend, built from `currentDict()`,
+    // followed it. One artefact, two locales.
     const zh = drawLocaleScene({ dict: translations.zh });
     expect(drawn(zh).join("\n")).toContain("物种形成\nR");
     expect(drawn(zh).join("\n")).toContain("现存基因");

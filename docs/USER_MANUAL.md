@@ -2,7 +2,7 @@
 
 [中文](./USER_MANUAL.zh-CN.md) | **English**
 
-> **Applicable version**: v0.3.0
+> **Applicable version**: v0.3.1
 > **Purpose**: An offline, interactive desktop viewer for recPhyloXML / NHX gene–species reconciliations
 > **Platforms**: macOS / Windows / Linux desktop (Tauri 2), plus a browser build (Web Build)
 > **Application identifier**: `org.recphyloxml.viz`
@@ -601,7 +601,7 @@ The menu bar also shows a **warnings badge** (e.g. `3 warnings`) — it is a but
 The **Preferences** button in the menu bar opens the preferences dialog:
 
 - **Theme**: Light theme / Dark theme / **System theme** (follows the OS dark/light setting live). Default: system theme.
-- **Language**: 中文 / English. Default: **English**, unless the operating-system locale starts with `zh` (in which case Chinese); switching applies instantly; data (gene and species names) is never translated.
+- **Language**: 中文 / English. Default: **English** on every platform and in every browser, whatever the operating-system locale is; switching applies instantly and is remembered; data (gene and species names) is never translated.
 - **PNG output density (DPI)**: the six fixed choices 2× screen size (192 DPI) / 300 / 600 / 1200 / 2400 / 4800, linked with the Export menu; this dialog has no custom choice — a custom DPI is offered only in the Export menu's numeric field.
 - **Tour**: replay the five-step onboarding tour.
 - **Default view**: **Set as default view** — store the current layout / style as the initial state for every new document; **Clear default view** restores the built-in defaults.
