@@ -18,6 +18,7 @@ import type {
   SpeciesNode,
 } from "../model/types";
 import { reconToNhx } from "./newickExport";
+import { resolveDonor } from "../model/transfers";
 
 /* ------------------------------------------------------------------ fixtures */
 
@@ -93,7 +94,18 @@ function fingerprint(recon: Reconciliation): string[] {
           n.endEvent.geneName ?? "",
           // The intermediary events (transfer-back arrivals) are what a lossy
           // writer is most likely to flatten into an "ordinary tip".
-          n.events.map((e) => `${e.type}@${e.destinationSpecies ?? e.speciesLocation ?? ""}`).join("+"),
+          // Both sides of an arrival: a writer that escaped the donor and the
+          // recipient into one field would only show up here. The donor is taken
+          // from the shared resolver, because NHX may fill a donor the source
+          // file left implicit from the departing ancestor it sits under.
+          n.events
+            .map(
+              (e) =>
+                `${e.type}@${
+                  e.speciesLocation ?? (e.type === "transferBack" ? resolveDonor(n)?.speciesId ?? "" : "")
+                }->${e.destinationSpecies ?? ""}`,
+            )
+            .join("+"),
           n.branchLength ?? "",
         ].join("|"),
     ),
@@ -319,5 +331,62 @@ describe("edge cases in NHX value encoding", () => {
     const empty = reconOf();
     expect(empty.geneTrees).toHaveLength(0);
     expect(reconToNhx(empty)).toBe("\n");
+  });
+});
+
+/**
+ * The donor/recipient separator of `TB=` is a bare `|`, and each side is
+ * percent-encoded on its own. Reading has to split BEFORE decoding: if `%7C`
+ * became `|` first, a species name containing a pipe would split the tag into
+ * three fields, the real recipient would be dropped and the recipient field
+ * would silently hold its first word.
+ */
+describe("the NHX export round trip with a pipe inside a species name", () => {
+  const donor = "A|x";
+  const recipient = "B|y:z";
+
+  const XML = () => `<recPhylo>
+    <spTree><phylogeny><clade><name>R</name>
+      <clade><name>${escAttr(donor)}</name></clade>
+      <clade><name>${escAttr(recipient)}</name></clade>
+    </clade></phylogeny></spTree>
+    <recGeneTree><phylogeny><clade><name>r</name>
+      <eventsRec><speciation speciesLocation="R"/></eventsRec>
+      <clade><name>bo</name><eventsRec><branchingOut speciesLocation="${escAttr(donor)}"/></eventsRec>
+        <clade><eventsRec><leaf speciesLocation="${escAttr(donor)}" geneName="keep"/></eventsRec></clade>
+        <clade><eventsRec><transferBack destinationSpecies="${escAttr(recipient)}"/><leaf speciesLocation="${escAttr(recipient)}" geneName="arr"/></eventsRec></clade>
+      </clade>
+    </clade></phylogeny></recGeneTree>
+  </recPhylo>`;
+
+  it("keeps donor and recipient inside a species name intact", () => {
+    const reread = roundTrip(XML(), "pipe-in-species");
+    const arrival = reread.geneTrees[0].nodes.find((n) =>
+      n.events.some((e) => e.type === "transferBack"),
+    )!;
+    const ev = arrival.events.find((e) => e.type === "transferBack")!;
+    // The donor comes from the branchingOut this arrival departs from.
+    expect(ev.destinationSpecies).toBe(recipient);
+    expect(arrival.speciesId).toBe(recipient);
+  });
+
+  it("survives a literal `%7C` in a name, which must not be double-decoded", () => {
+    const literal = "C%7Cd";
+    const xml = XML().replace(/A\|x/g, literal);
+    const reread = roundTrip(xml, "literal-7c");
+    const names = reread.species.nodes.map((n) => n.name);
+    expect(names).toContain(literal);
+    expect(names).not.toContain("C|d");
+  });
+
+  it("survives a non-Latin name on either side of the arrival", () => {
+    const cn = "\u4e0d\u52a8\u6746\u83cc|sp";
+    const xml = XML().replace(/A\|x/g, cn);
+    const reread = roundTrip(xml, "cjk-pipe");
+    const arrival = reread.geneTrees[0].nodes.find((n) =>
+      n.events.some((e) => e.type === "transferBack"),
+    )!;
+    expect(arrival.speciesId).toBe(recipient);
+    expect(reread.species.nodes.map((n) => n.name)).toContain(cn);
   });
 });

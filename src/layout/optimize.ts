@@ -1,5 +1,5 @@
 import type { Reconciliation, SpeciesNode } from "../model/types";
-import { computeTransfers } from "./transfers";
+import { computeTransfers } from "../model/transfers";
 
 /**
  * Count transfer-arc crossings for a given mirror set, using the species leaf
@@ -27,8 +27,8 @@ export function transferCrossings(recon: Reconciliation, swapped: Set<string>): 
   dfs(species.root);
   const arcs: [number, number][] = [];
   for (const t of transfers) {
-    const a = species.byName.get(t.from.speciesId);
-    const b = species.byName.get(t.to.speciesId);
+    const a = species.byName.get(t.donorSpecies);
+    const b = species.byName.get(t.recipientSpecies);
     if (!a || !b) continue;
     const ai = order.get(a.id);
     const bi = order.get(b.id);
@@ -77,8 +77,8 @@ export function optimizeCrossings(recon: Reconciliation): Set<string> {
   // Species actually involved in a transfer (donor or recipient side).
   const involved = new Set<string>();
   for (const t of transfers) {
-    const a = species.byName.get(t.from.speciesId);
-    const b = species.byName.get(t.to.speciesId);
+    const a = species.byName.get(t.donorSpecies);
+    const b = species.byName.get(t.recipientSpecies);
     if (a) involved.add(a.id);
     if (b) involved.add(b.id);
   }
@@ -175,8 +175,8 @@ export function optimizeCrossings(recon: Reconciliation): Set<string> {
   // redoing the `byName` lookups inside it would repeat identical work.
   const pairs: [string, string][] = [];
   for (const t of transfers) {
-    const a = species.byName.get(t.from.speciesId);
-    const b = species.byName.get(t.to.speciesId);
+    const a = species.byName.get(t.donorSpecies);
+    const b = species.byName.get(t.recipientSpecies);
     if (a && b) pairs.push([a.id, b.id]);
   }
 

@@ -110,16 +110,20 @@ describe("computeStats", () => {
    * `?` here would reach the user's spreadsheet.
    */
   describe("empty value is marked with the glossary em dash, never `?`", () => {
-    // Every empty slot at once: `<bifurcationOut/>` legitimately has no
-    // speciesLocation attribute (the XSD's BifurcationOutRec carries none), a
-    // bare `<transferBack/>` names neither donor nor destination, and the
-    // arrival's `<leaf/>` names neither gene nor species.
+    // Every empty slot at once: the departing `<branchingOut/>` names no
+    // species, a bare `<transferBack/>` names neither donor nor destination,
+    // the arrival's `<leaf/>` names neither gene nor species, and the kept child
+    // is an out-of-tree `<bifurcationOut/>`, which the XSD gives no
+    // speciesLocation attribute at all.
     const BLANK = `<recPhylo>
       <spTree><phylogeny><clade><name>R</name><clade><name>A</name></clade><clade><name>B</name></clade></clade></phylogeny></spTree>
       <recGeneTree><phylogeny><name>blank</name><clade>
-        <eventsRec><bifurcationOut/></eventsRec>
+        <eventsRec><branchingOut/></eventsRec>
         <clade><eventsRec><transferBack/><leaf/></eventsRec></clade>
-        <clade><eventsRec><leaf speciesLocation="B" geneName="kept"/></eventsRec></clade>
+        <clade><eventsRec><bifurcationOut/></eventsRec>
+          <clade><eventsRec><leaf speciesLocation="B" geneName="kept"/></eventsRec></clade>
+          <clade><eventsRec><loss speciesLocation="A"/></eventsRec></clade>
+        </clade>
       </clade></phylogeny></recGeneTree>
     </recPhylo>`;
     const blank = computeStats(parseRecPhyloXML(BLANK));
@@ -144,7 +148,7 @@ describe("computeStats", () => {
         expect(pair.from).not.toBe("?");
         expect(pair.to).not.toBe("?");
       }
-      // The bifurcation-out donor has no species and the arrival no destination.
+      // The departing lineage has no species and the arrival no destination.
       expect(blank.transferMatrix).toContainEqual({
         from: "\u2014",
         to: "\u2014",

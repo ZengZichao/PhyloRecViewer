@@ -2,7 +2,7 @@
 
 [中文](./USER_MANUAL.zh-CN.md) | **English**
 
-> **Applicable version**: v0.2.0
+> **Applicable version**: v0.3.0
 > **Purpose**: An offline, interactive desktop viewer for recPhyloXML / NHX gene–species reconciliations
 > **Platforms**: macOS / Windows / Linux desktop (Tauri 2), plus a browser build (Web Build)
 > **Application identifier**: `org.recphyloxml.viz`
@@ -238,7 +238,7 @@ Once loaded the menu item becomes **"Nested: <filename>"** with a close icon (a 
 
 - Two canvases, titled by file name (A / B). Panes start in the **Split stacked** arrangement; the two-segment arrangement control in the app bar (left of the menus) switches to **Side by side**, and the choice is remembered.
 - Gene nodes that **disagree** between the two are highlighted automatically. Comparison covers **three dimensions** — terminal event type, species mapping, and transfer donor/recipient — so a result that only moves a gene to another species no longer scores 100% agreement. The status bar gains a "Nodes differing between documents" chip.
-- The **status bar** under the panes shows the breakdown: the agreement percentage (nodes agreeing on **all** dimensions, divided by the union of comparable nodes), the species-mapping agreement among matched nodes, and the counts of matched / only-in-A / only-in-B nodes — e.g. `71% node agreement · 80% species-mapping agreement · 7 nodes compared · 0 only in the primary document · 0 only in the comparison document`.
+- The **status bar** under the panes shows the breakdown: the agreement percentage (nodes agreeing on **all** dimensions, divided by the union of comparable nodes), the species-mapping agreement among matched nodes, and the counts of matched / only-in-A / only-in-B nodes — e.g. `71% matched-node event agreement · 80% species-mapping agreement · 7 nodes compared · 0 only in the primary document · 0 only in the comparison document`.
 - The **Link views** checkbox keeps the two panes' zoom/pan in sync; when unchecked each pane can be navigated independently.
 - The compare pane keeps its **own** mirror, collapse and gene-family color state, independent of the primary document — and the session file stores it too (see [Section 10](#10-session-save--load)).
 - The eye button in the status bar hides or restores the diff highlighting; the right panel gains a **Differences** tab (see 7.6).
@@ -523,7 +523,7 @@ The **Export** menu (disabled while empty; `⌘E` / `Ctrl+E` exports PNG directl
 
 ### 9.2 Data
 
-- **NHX (extended dialect)…**: this item in the Export menu's Data section writes the current reconciliation as NHX-annotated gene trees (NHX is Newick carrying `[&&NHX]` event annotations — the menu has no separate Newick item), saved as `<filename>.nhx`. NHX is an **extended event format** of this app, not a universal exchange format: the export writes **all transfer arrivals** (`TB=`, further arrivals on the same node as `TB2=`, `TB3=` and so on, with no upper limit), `timeSlice` (`TS=`), event confidence (`CN=`), node support (`B=`), and the branch length both as the standard Newick `:length` and a redundant `BL=` tag; where a node has no species of its own, its `S=` tag is taken from the nearest ancestor that has one. It still loses the **species tree itself** (NHX rebuilds it from `S=` tags), **species branch lengths**, **gene-tree names**, and **species never sampled by any gene tree**.
+- **NHX (extended dialect)…**: this item in the Export menu's Data section writes the current reconciliation as NHX-annotated gene trees (NHX is Newick carrying `[&&NHX]` event annotations — the menu has no separate Newick item), saved as `<filename>.nhx`. NHX is an **extended event format** of this app, not a universal exchange format: the export writes **all transfer arrivals** (`TB=`, further arrivals on the same node as `TB2=`, `TB3=` and so on, with no upper limit), `timeSlice` (`TS=`) and event confidence (`CN=`) **of the terminal event**, node support (`B=`), and the branch length both as the standard Newick `:length` and a redundant `BL=` tag; where a node has no species of its own, its `S=` tag is taken from the nearest ancestor that has one. A time slice or confidence attached to a transfer **arrival** has no place in this dialect and is not written. It also loses the **species tree itself** (NHX rebuilds it from `S=` tags), **species branch lengths**, **gene-tree names**, and **species never sampled by any gene tree**.
 - **recPhyloXML (full export, re-readable)**: the headless CLI writes the reconciliation back as recPhyloXML with the species tree (including branch lengths), every event, multiple `transferBack` arrivals, `timeSlice` and confidence intact (`npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`; the CLI also exports SVG / HTML / NHX and writes stats / checks reports — see [Section 18](#18-known-limitations) for what it does not export).
 
 > Desktop builds use the native save dialog; the browser build downloads to the default downloads folder.

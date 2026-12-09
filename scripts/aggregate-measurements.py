@@ -69,7 +69,8 @@ FROZEN_TABLES = [
 # Fields that describe where a fold was *replayed*, not what was *measured*; they
 # legitimately differ on another machine, so --check reports them separately.
 REPLAY_ONLY_MANIFEST_FIELDS = (
-    "generated_utc", "host", "source_commit", "source_ref", "source_commit_note",
+    "generated_utc", "host", "source_commit", "source_ref", "source_dirty",
+    "source_commit_note",
 )
 
 
@@ -89,8 +90,19 @@ TIMING_PROTOCOL = (
 )
 
 
-def git_revision() -> tuple[str, str]:
-    """HEAD commit and (if HEAD is tagged) the tag naming it, for provenance."""
+#: Generated artifacts the fold itself writes. A tree that differs from HEAD only
+#: in these files was still measured from exactly the recorded source.
+GENERATED_PATHS = ("data/", "docs/coverage-submitted.json")
+
+
+def git_revision() -> tuple[str, str, bool | None]:
+    """HEAD commit, the tag naming it (if any), and whether the SOURCE was dirty.
+
+    A commit hash alone does not say whether the numbers came from that commit or
+    from a working copy on top of it, which is exactly the ambiguity the previous
+    manifest carried. `source_dirty` answers that for the source: the tables this
+    script writes are excluded, because every fold necessarily leaves them
+    modified and calling that "dirty" would hide the real question."""
     def run(argv):
         try:
             return subprocess.run(argv, capture_output=True, text=True,
@@ -100,7 +112,65 @@ def git_revision() -> tuple[str, str]:
 
     sha = run(("git", "rev-parse", "HEAD"))
     ref = run(("git", "describe", "--tags", "--exact-match")) if sha else ""
-    return sha, ref
+    # NOT `run()`: it strips whitespace, and in porcelain output the first column
+    # IS whitespace for an unstaged modification, so a leading strip would shift
+    # every path by one character.
+    status = ""
+    if sha:
+        try:
+            status = subprocess.run(("git", "status", "--porcelain"),
+                                    capture_output=True, text=True,
+                                    timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            status = ""
+    changed = []
+    for line in status.splitlines():
+        path = line[3:].strip().strip('"')
+        if path.startswith("-> "):
+            path = path[3:]
+        if any(path.startswith(prefix) for prefix in GENERATED_PATHS):
+            continue
+        if path:
+            changed.append(path)
+    dirty = bool(changed) if sha else None
+    return sha, ref, dirty
+
+
+#: Files whose content determines the timed behaviour. Hashing them makes the
+#: manifest describe the code that was actually measured, not only the commit
+#: whose hash happened to be checked out.
+MEASUREMENT_PATH = [
+    "src/parser",
+    "src/layout",
+    "src/render",
+    "src/analysis",
+    "src/model",
+    "scripts/measure.ts",
+    "scripts/synthetic.ts",
+    "tsconfig.scripts.json",
+    "package.json",
+]
+
+
+def source_tree_sha256() -> str | None:
+    """SHA-256 over (relative path, content hash) for the measurement path."""
+    rows: list[tuple[str, str]] = []
+    for entry in MEASUREMENT_PATH:
+        target = ROOT / entry
+        files = sorted(p for p in target.rglob("*")
+                       if p.is_file() and "__fixtures__" not in p.parts) \
+            if target.is_dir() else [target]
+        for f in files:
+            try:
+                rows.append((str(f.relative_to(ROOT)), sha256(f)))
+            except OSError:
+                return None
+    if not rows:
+        return None
+    digest = hashlib.sha256()
+    for name, h in sorted(rows):
+        digest.update(f"{name}\0{h}\n".encode())
+    return digest.hexdigest()
 
 
 def timing_repeat_counts() -> tuple[int | None, int | None]:
@@ -375,7 +445,7 @@ def fold(directories, from_published, dest, emit=True):
     # ---- manifest ---------------------------------------------------------
     top = nodes[-1]
     n_repeats, warm_up = timing_repeat_counts()
-    source_commit, source_ref = git_revision()
+    source_commit, source_ref, source_dirty = git_revision()
     manifest = {
         "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "command": "npm run measure (scripts/measure.ts) once per run, then "
@@ -389,13 +459,23 @@ def fold(directories, from_published, dest, emit=True):
         "warm_up": warm_up,
         "source_commit": source_commit or None,
         "source_ref": source_ref or None,
+        # Distinguishes "measured at this commit" from "measured in a working copy
+        # on top of it", which a commit hash alone cannot express.
+        "source_dirty": source_dirty,
+        "source_tree_sha256": source_tree_sha256(),
         "source_commit_note": (
-            "source_commit is the revision `git rev-parse HEAD` reported where this "
-            "fold ran, and source_ref the tag naming it when there is one. Provenance "
-            "fields (generated_utc, host, source_commit, source_ref, "
-            "source_commit_note) describe WHERE a fold was replayed, not what was "
-            "measured, so they are expected to differ on any reader's machine; the "
-            "four tables and the two `inputs` hashes are the frozen part."
+            "source_commit is the revision `git rev-parse HEAD` reported on the "
+            "machine where this fold ran; source_ref is the tag naming it when there "
+            "is one; source_dirty says whether that working copy carried uncommitted "
+            "SOURCE changes (the generated tables and the coverage summary under "
+            "data/ and docs/ are excluded, because a fold always rewrites them); "
+            "source_tree_sha256 hashes the files on the measurement path "
+            "(src/parser, src/layout, src/render, src/analysis, src/model, "
+            "scripts/measure.ts, scripts/synthetic.ts, tsconfig.scripts.json, "
+            "package.json). The four tables, the two `inputs` hashes and "
+            "source_tree_sha256 describe WHAT was measured; generated_utc and host "
+            "describe where the fold was replayed. Read `npm run measure` on your "
+            "own revision for timings of yours."
         ),
         "protocol": TIMING_PROTOCOL,
         "host": host_details(),
@@ -418,9 +498,11 @@ def fold(directories, from_published, dest, emit=True):
         # spread, the median-table fit gives one number for the median curve.
         "exponent_estimator_note": (
             "sweep_exponent_loglog = median of the per-run log-log least-squares "
-            "fits; sweep_exponent_median_table_ols = one log-log least-squares fit "
-            "through the across-run median curve, which is the estimator behind "
-            "the documented 0.96 / 1.31 / 1.00 figures."
+            "fits (with its across-run min and max); "
+            "sweep_exponent_median_table_ols = one log-log least-squares fit through "
+            "the across-run median curve, and that is the estimator behind the "
+            "exponents quoted in the manuscript. The two estimators answer "
+            "different questions and their values are not interchangeable."
         ),
         "sweep_exponent_median_table_ols": {
             s: {"slope": round(published_median_ols[s][0], 3),

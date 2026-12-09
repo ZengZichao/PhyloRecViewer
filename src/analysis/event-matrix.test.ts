@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import { parseRecPhyloXML } from "../parser/recphyloxml";
 import { layout } from "../layout";
 import { computeStats } from "./stats";
-import { computeTransfers } from "../layout/transfers";
+import { computeTransfers } from "../model/transfers";
 import { checkConsistency } from "./validate";
 import { focusMatches, ALL_EVENTS } from "./focus";
 
@@ -30,9 +30,15 @@ const XML = `<recPhylo>
           <clade><eventsRec><leaf speciesLocation="A" geneName="keep"/></eventsRec></clade>
           <clade><eventsRec><transferBack destinationSpecies="B"/><leaf speciesLocation="B" geneName="arr1"/></eventsRec></clade>
         </clade>
-        <clade><name>bco</name><eventsRec><bifurcationOut speciesLocation="B"/></eventsRec>
-          <clade><eventsRec><transferBack destinationSpecies="A"/><leaf speciesLocation="A" geneName="arr2"/></eventsRec></clade>
-          <clade><eventsRec><transferBack destinationSpecies="A"/><leaf speciesLocation="A" geneName="arr3"/></eventsRec></clade>
+        <!-- An out-of-tree bifurcation between the departure and its two
+             arrivals, the shape the reference ALE sample produces: the
+             bifurcationOut is NOT a donor, its departing ancestor is. -->
+        <clade><name>bco</name><eventsRec><branchingOut speciesLocation="B"/></eventsRec>
+          <clade><eventsRec><leaf speciesLocation="B" geneName="keep2"/></eventsRec></clade>
+          <clade><eventsRec><bifurcationOut/></eventsRec>
+            <clade><eventsRec><transferBack destinationSpecies="A"/><leaf speciesLocation="A" geneName="arr2"/></eventsRec></clade>
+            <clade><eventsRec><transferBack destinationSpecies="A"/><leaf speciesLocation="A" geneName="arr3"/></eventsRec></clade>
+          </clade>
         </clade>
       </clade>
     </clade>
@@ -48,19 +54,25 @@ describe("full-event-type matrix", () => {
     expect(t.speciation).toBe(2);
     expect(t.duplication).toBe(1);
     expect(t.loss).toBe(1);
-    expect(t.branchingOut).toBe(1);
-    expect(t.bifurcationOut).toBe(1);
-    expect(t.leaf).toBe(5);
+    expect(t.branchingOut).toBe(2);
+    expect(t.bifurcationOut).toBe(1); // the out-of-tree bifurcation
+    expect(t.leaf).toBe(6);
     expect(t.transfer).toBe(3); // three transferBack arrivals
   });
 
-  it("draws one arc per transfer arrival (branchingOut 1, bifurcationOut 2)", () => {
+  it("draws one arc per transfer arrival, all from their departing donor", () => {
     const arcs = computeTransfers(recon);
     expect(arcs.length).toBe(3);
-    // every arc's donor is a genuine donor
-    for (const a of arcs) {
-      expect(["branchingOut", "bifurcationOut"]).toContain(a.from.endEvent.type);
-    }
+    // `branchingOut` is the only transfer donor; the out-of-tree bifurcation
+    // between a departure and its arrivals is walked through, never reported as
+    // a donor of its own.
+    for (const a of arcs) expect(a.from.endEvent.type).toBe("branchingOut");
+    // Two arrivals sit under one out-of-tree bifurcation and share its donor.
+    const shared = arcs.filter((a) => a.from.name === "bco");
+    expect(shared).toHaveLength(2);
+    expect(new Set(shared.map((a) => a.to.id)).size).toBe(2);
+    for (const a of shared) expect(a.recipientSpecies).toBe("A");
+    expect(shared[0].id).not.toBe(shared[1].id);
   });
 
   it("a well-formed full-event file reports no error/warning consistency issues", () => {

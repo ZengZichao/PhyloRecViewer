@@ -4,10 +4,77 @@ All notable changes to PhyloRecViewer are documented in this file. Released
 versions are archived on Zenodo: the **concept DOI**
 (`10.5281/zenodo.23053317`) always resolves to the newest deposit, and each
 archived version carries its own immutable **version DOI**: v0.1.0 is
-`10.5281/zenodo.23053318`, v0.1.2 is `10.5281/zenodo.23653805` and v0.2.0 is
-`10.5281/zenodo.24108315`. There is no archived v0.1.1 release.
+`10.5281/zenodo.23053318`, v0.1.2 is `10.5281/zenodo.23653805`, v0.2.0 is
+`10.5281/zenodo.24108315` and v0.3.0 is `10.5281/zenodo.24108315`-successor
+(pending: its own version DOI is issued with the deposit). There is no archived
+v0.1.1 release.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-09
+
+A correctness release. It changes results a user can see — which node count as a
+transfer donor, what the comparison reports as agreement, and how an NHX file
+whose species names contain a pipe round-trips — so it is a minor version rather
+than a patch. The benchmark tables under `data/`, the coverage summary under
+`docs/` and the figures delivered with the manuscript were all regenerated from
+this revision.
+
+### Transfer resolution, comparison and NHX reading
+
+Correctness round on the three places where the application's own modules
+disagreed about the same input, plus the measurement input.
+
+**Changed — one transfer rule, shared by every module**
+
+- A transfer departure is now resolved in ONE place, `src/model/transfers.ts`,
+  and layout, statistics, the consistency checks, the comparison, the network,
+  the crossing optimizer and the inspector all call it. The donor is the nearest
+  ancestor whose terminal event is `branchingOut`; an arrival may sit anywhere
+  in that departing subtree, walking through `bifurcationOut` nodes, which are
+  splits inside an unsampled lineage and never donors. This is the rule the
+  recPhyloXML paper states and the shape the reference distribution's ALE sample
+  uses; the layout previously accepted a direct child only while the checks
+  accepted any descendant, so one document could be drawn as a transfer and
+  reported as unpaired at the same time.
+- The transfer matrix, the network panel and the arc tooltips now report each
+  arrival's OWN donor, recipient, time slice and confidence instead of
+  collapsing a multi-arrival node onto its host species.
+- The transfer-arrival inspector opens the arrival that was clicked, not the
+  node's first one.
+
+**Changed — comparison**
+
+- `compare` now compares EVERY transfer arrival of a node, as a sorted
+  multiset of donor→recipient pairs, so two histories that differ only in their
+  second arrival are no longer reported as agreeing. Arrival order in the file
+  does not matter; multiplicity does.
+- A node that is unnamed and childless (a `<loss/>` without a `<name>`, or a
+  bare `<transferBack/>`) is now matched by its position in the tree instead of
+  by its event type and species. Those two are the dimensions being compared,
+  so folding them into the identity turned one node that moved to another
+  species into two unrelated nodes.
+- The diff CSV gained `arrivals_a` / `arrivals_b`, holding every arrival of the
+  row in file order.
+
+**Fixed — NHX reading**
+
+- `TB=<donor>|<recipient>` is now split on the RAW value and each side decoded
+  afterwards. Decoding first turned a `%7C` inside a species name back into the
+  field separator, so `TB=A%7Cx|B` was read as donor `A`, recipient `x`, and the
+  real recipient was dropped.
+
+**Fixed — measurement input**
+
+- The synthetic sweep generator moved to `scripts/synthetic.ts` and now builds
+  reconciliations the application itself accepts: every node carries a terminal
+  event, a departed lineage continues inside the recipient species, and vertical
+  edges stay in the species subtree. `scripts/measure.ts` refuses to measure a
+  document whose consistency checks report an error, naming the offending nodes,
+  and `src/test/synthetic-generator.test.ts` asserts the generator's rules at
+  every sweep size.
+- The tables under `data/` were re-measured from that generator (10 runs) and
+  `data/MANIFEST.json` now also records whether the measured working tree was
+  dirty (`source_dirty`) and a SHA-256 over the files on the measurement path
+  (`source_tree_sha256`).
 
 ### Copy and terminology pass (2026-11-21)
 
@@ -442,7 +509,7 @@ the code.
 - **recPhyloXML export** (`src/export/recPhyloXmlExport.ts`): serializes a
   reconciliation back to recPhyloXML — species tree with branch lengths,
   gene-tree names, every event in schema order, multiple transferBack arrivals
-  per node, timeSlice, confidence and gene branch lengths — a lossless
+  per node, timeSlice, confidence and gene branch lengths — a full event-fidelity
   round-trip pinned by round-trip tests. Exposed through the headless CLI
   (`npm run cli -- export --out <file>.recphyloxml`).
 - **Headless CLI** (`npm run cli`, `scripts/cli.ts`): `stats` (CSV), `check`
@@ -541,7 +608,7 @@ the code.
   `TS=` timeSlice, `CN=` event confidence, `B=` node support and the branch
   length both as the standard Newick `:length` and a redundant `BL=` tag;
   `S=` species tags are inferred for internal nodes from their ancestors.
-  recPhyloXML is the lossless round-trip; NHX still loses the species tree
+  recPhyloXML is the full event-fidelity round trip; NHX still loses the species tree
   itself, species branch lengths, gene-tree names and species never sampled by
   any gene tree.
 - **Plain PhyloXML is (and stays) unsupported**: the app parses recPhyloXML

@@ -7,7 +7,7 @@ import {
 } from "./options";
 import { createPositions, gnPos, spPos } from "./positions";
 import { computeSpeciesX, computeSpeciesY, hasUsableSpeciesLengths, rootStubLen } from "./species";
-import { computeTransfers } from "./transfers";
+import { computeTransfers } from "../model/transfers";
 
 export * from "./options";
 export * from "./positions";

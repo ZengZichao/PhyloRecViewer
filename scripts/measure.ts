@@ -26,6 +26,9 @@ import { Scene } from "../src/render/Scene";
 import { lightTheme } from "../src/render/theme";
 import { defaultRenderOptions } from "../src/render/options";
 import { computeStats } from "../src/analysis/stats";
+import { checkConsistency } from "../src/analysis/validate";
+import type { Reconciliation } from "../src/model/types";
+import { makeRecPhyloxml } from "./synthetic";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -90,6 +93,38 @@ function bench(label: string, text: string, runs = 5): Timing[] {
   return samples;
 }
 
+/**
+ * Parse one input and refuse to measure it when the application's own
+ * consistency checks report an error.
+ *
+ * A benchmark of an input the software itself calls invalid measures how the
+ * pipeline behaves on malformed data, not how it scales on reconciliations, and
+ * the numbers would then be quoted as if they described valid ones. The
+ * generated sweep used to contain exactly such nodes (an arrival wrapper with no
+ * terminal event), so this gate is what keeps the published tables honest; the
+ * error text names the offending nodes so the generator can be fixed rather
+ * than the input quietly skipped.
+ */
+function measureReady(label: string, text: string): Reconciliation {
+  const recon = parseReconciliation(text, label);
+  const issues = checkConsistency(recon);
+  const errors = issues.filter((i) => i.level === "error");
+  if (errors.length > 0) {
+    const detail = errors
+      .map((e) => `${e.code} x${e.count}${e.examples.length ? ` (${e.examples.join(", ")})` : ""}`)
+      .join("; ");
+    throw new Error(`Refusing to measure "${label}": the document is not a valid reconciliation - ${detail}`);
+  }
+  const warnings = issues.filter((i) => i.level === "warning");
+  if (warnings.length > 0) {
+    console.log(
+      `  note: "${label}" carries ${warnings.length} warning-level finding(s): ` +
+        warnings.map((w) => `${w.code} x${w.count}`).join(", "),
+    );
+  }
+  return recon;
+}
+
 // ---------------------------------------------------------------------------
 // 1. dataset inventory (via the application's parser)
 // ---------------------------------------------------------------------------
@@ -123,7 +158,7 @@ const realFiles: Record<string, string> = {
 };
 
 const describeRecon = (label: string, text: string): void => {
-  const recon = parseReconciliation(text, label);
+  const recon = measureReady(label, text);
   const leaves = recon.species.nodes.filter((n) => n.children.length === 0).length;
   const geneNodes = recon.geneTrees.reduce((n, t) => n + t.nodes.length, 0);
   const stats = computeStats(recon);
@@ -150,7 +185,7 @@ const datasetHeader =
   "dataset,nodes,parse_med_ms,parse_q1,parse_q3,layout_med_ms,layout_q1,layout_q3,svg_med_ms,svg_q1,svg_q3";
 const datasetRows: string[] = [datasetHeader];
 for (const [label, text] of Object.entries(realFiles)) {
-  const nodes = parseReconciliation(text, label).geneTrees.reduce(
+  const nodes = measureReady(label, text).geneTrees.reduce(
     (s, t) => s + t.nodes.length,
     0,
   );
@@ -167,94 +202,6 @@ for (const [label, text] of Object.entries(realFiles)) {
 writeFileSync(resolve(OUT, "benchmarks-datasets.csv"), datasetRows.join("\n") + "\n");
 console.log(`\nwrote ${resolve(OUT, "benchmarks-datasets.csv")}`);
 
-/** Deterministic PRNG so every run of this script measures the same inputs. */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function makeSpeciesTree(nLeaves: number): { xml: string; names: string[] } {
-  const names = Array.from({ length: nLeaves }, (_, i) => `Species${i + 1}`);
-  let next = 0;
-  const build = (depth: number): string => {
-    if (depth === 0 || next >= nLeaves) {
-      const name = names[next++];
-      return `<clade><name>${name}</name></clade>`;
-    }
-    // Balanced binary: two child subtrees per level.
-    const a = build(depth - 1);
-    const b = next < nLeaves ? build(depth - 1) : "";
-    return `<clade><name>I${next}</name>${a}${b}</clade>`;
-  };
-  const depth = Math.ceil(Math.log2(nLeaves));
-  return { xml: `<phylogeny><clade>${build(depth)}</clade></phylogeny>`, names };
-}
-
-function makeRecPhyloxml(nGeneNodes: number, seed = 42): string {
-  const rng = mulberry32(seed);
-  const sp = makeSpeciesTree(32);
-  let geneId = 0;
-
-  const events = (kind: string, species: string): string =>
-    `<eventsRec><${kind} speciesLocation="${species}"/></eventsRec>`;
-
-  // Recursive builder that spends `budget` clades per call. The count is NOT
-  // exactly the requested size: a branchingOut donor writes one extra wrapper
-  // clade (`g<id>t`, the transferBack arrival) that is not charged against the
-  // budget, so a requested 50 arrives as 58 and 20,000 as 23,685 - 14-18%
-  // larger. The tables under data/ report the MEASURED node counts, so what is
-  // documented always matches what was actually generated.
-  const gene = (spIdx: number, budget: number): string => {
-    const id = geneId++;
-    // Species index doubles with depth against a FIXED 32-tip tree, so past
-    // depth 5 every node is clamped onto the last species name. The sweep's
-    // gene:species ratio therefore grows to ~740:1, which no reconciled data set
-    // bundled with the application approaches (the reference case is 23:63);
-    // the documented numbers state this limit, not that the sweep is generic.
-    const spName = sp.names[Math.min(spIdx, sp.names.length - 1)];
-    if (budget <= 1) {
-      // Terminal: extant leaf or loss.
-      if (rng() < 0.6) {
-        return `<clade><name>g${id}</name>${events(
-          "leaf",
-          spName,
-        ).replace("/>", ` geneName="GEN${id}"/>`)}</clade>`;
-      }
-      return `<clade><name>g${id}</name>${events("loss", spName)}</clade>`;
-    }
-    const r = rng();
-    const b1 = Math.max(1, Math.floor((budget - 1) * 0.45));
-    const b2 = budget - 1 - b1;
-    if (r < 0.68) {
-      const a = gene(Math.min(spIdx * 2 + 1, sp.names.length - 1), b1);
-      const b = gene(Math.min(spIdx * 2 + 2, sp.names.length - 1), b2);
-      return `<clade><name>g${id}</name>${events("speciation", spName)}${a}${b}</clade>`;
-    }
-    if (r < 0.9) {
-      const a = gene(spIdx, b1);
-      const b = gene(spIdx, b2);
-      return `<clade><name>g${id}</name>${events("duplication", spName)}${a}${b}</clade>`;
-    }
-    // branchingOut donor: one child transfers into another species.
-    const dest = (spIdx + 7) % sp.names.length;
-    const a = `<clade><name>g${id}t</name><eventsRec><transferBack destinationSpecies="${
-      sp.names[dest]
-    }"/></eventsRec>${gene(dest, Math.max(1, b1))}</clade>`;
-    const b = gene(spIdx, Math.max(1, b2));
-    return `<clade><name>g${id}</name>${events("branchingOut", spName)}${a}${b}</clade>`;
-  };
-
-  const geneTree = gene(0, nGeneNodes);
-  const xml = `<recPhylo><spTree>${sp.xml}</spTree><recGeneTree><phylogeny rooted="true">${geneTree}</phylogeny></recGeneTree></recPhylo>`;
-  return xml;
-}
-
 console.log("\n== benchmarks: synthetic sweep (ms, median [IQR] of 5) ==");
 const sweepSizes = [50, 100, 250, 500, 1000, 2000, 4000, 10000, 20000];
 const sweepRows: string[] = [
@@ -262,7 +209,7 @@ const sweepRows: string[] = [
 ];
 for (const n of sweepSizes) {
   const xml = makeRecPhyloxml(n);
-  const probe = parseReconciliation(xml, `sweep-${n}`);
+  const probe = measureReady(`sweep-${n}`, xml);
   const nodes = probe.geneTrees.reduce((s, t) => s + t.nodes.length, 0);
   const samples = bench(`synthetic-${n} (actual ${nodes})`, xml);
   const row = (k: keyof Timing): string => {

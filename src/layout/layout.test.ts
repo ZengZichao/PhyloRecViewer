@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { layout } from "./index";
 import { parseRecPhyloXML } from "../parser/recphyloxml";
-import { computeTransfers } from "./transfers";
+import { computeTransfers } from "../model/transfers";
 import { optimizeCrossings } from "./optimize";
 
 /**
@@ -99,8 +99,11 @@ describe("layout", () => {
     const recon = parseRecPhyloXML(XML);
     const transfers = computeTransfers(recon);
     expect(transfers).toHaveLength(1);
-    // The arrival node carries the destination species as its speciesId.
-    expect(transfers[0].to.speciesId).toBe("Platypus");
+    // Each edge reports the arrival's own donor and recipient, so the numbers
+    // the matrix and the network panel draw come from the event, not the node.
+    expect(transfers[0].recipientSpecies).toBe("Platypus");
+    expect(transfers[0].arrivalIndex).toBe(0);
+    expect(transfers[0].from.endEvent.type).toBe("branchingOut");
     expect(transfers[0].to.events.some((e) => e.type === "transferBack")).toBe(true);
   });
 

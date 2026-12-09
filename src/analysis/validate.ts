@@ -9,6 +9,13 @@
  * structured, countable issues so the UI can localize them.
  */
 import type { GeneNode, Reconciliation, SpeciesNode } from "../model/types";
+import {
+  hasTransferArrival,
+  isOutOfTreeBifurcation,
+  isTransferDonor,
+  resolveDonor,
+  transferArrivals,
+} from "../model/transfers";
 
 export type IssueCode =
   | "unknownSpecies"
@@ -100,8 +107,7 @@ export function checkConsistency(recon: Reconciliation): ConsistencyIssue[] {
     }
   }
 
-  const hasTransferBack = (g: GeneNode): boolean =>
-    g.events.some((e) => e.type === "transferBack");
+  const hasTransferBack = hasTransferArrival;
 
   for (const tree of recon.geneTrees) {
     for (const g of tree.nodes) {
@@ -133,24 +139,29 @@ export function checkConsistency(recon: Reconciliation): ConsistencyIssue[] {
       }
       for (const name of unknownRefs) push(issues, "unknownSpecies", "warning", name);
 
-      // Gene node without any species.
-      if (!g.speciesId) push(issues, "noSpecies", "warning", label, g.id);
+      // Gene node without any species. A bifurcation out of the sampled tree is
+      // exempt: the schema's BifurcationOutRec carries no speciesLocation
+      // attribute at all (the split happens in an unsampled species), so a
+      // missing species there is the normal case, not a data defect.
+      if (!g.speciesId && !isOutOfTreeBifurcation(g)) {
+        push(issues, "noSpecies", "warning", label, g.id);
+      }
 
-      const isDonor = (n: GeneNode): boolean =>
-        n.endEvent.type === "branchingOut" || n.endEvent.type === "bifurcationOut";
-
-      // recPhyloXML allows the returning lineage to branch (bifurcationOut)
-      // before it transfers back, so an arrival can sit anywhere in the
-      // departing subtree - not necessarily on a direct child.
+      // recPhyloXML allows the departing lineage to branch inside an unsampled
+      // species (bifurcationOut) before it transfers back, so an arrival can sit
+      // anywhere in the departing subtree - not necessarily on a direct child.
       const subtreeHasTransferBack = (n: GeneNode): boolean =>
         n.children.some((c) => hasTransferBack(c) || subtreeHasTransferBack(c));
 
-      // A transfer departure (branching or bifurcation out) needs at least one
-      // returning arrival somewhere below it.
-      if (g.endEvent.type === "branchingOut" && !subtreeHasTransferBack(g)) {
+      // A departure (branchingOut) needs at least one returning arrival
+      // somewhere below it; it is the only transfer donor.
+      if (isTransferDonor(g) && !subtreeHasTransferBack(g)) {
         push(issues, "donorNoTransferBack", "warning", label, g.id);
       }
-      if (g.endEvent.type === "bifurcationOut" && !subtreeHasTransferBack(g)) {
+      // A bifurcation out of the sampled tree must lead back into it; the
+      // lineage splits in an unsampled species and its children are the
+      // arrivals. One that never returns is a dead end, not a transfer.
+      if (isOutOfTreeBifurcation(g) && !hasTransferBack(g) && !subtreeHasTransferBack(g)) {
         push(issues, "bifurcationNoTransferBack", "warning", label, g.id);
       }
 
@@ -172,21 +183,24 @@ export function checkConsistency(recon: Reconciliation): ConsistencyIssue[] {
         }
       }
 
-      // A transfer arrival must have a donor lineage (a parent), and that parent
-      // must actually be a donor. An arrival under an ordinary speciation is a
-      // data error: the viewer keeps the vertical edge instead of drawing an arc.
+      // A transfer arrival must have a donor lineage above it, and that lineage
+      // must actually depart (branchingOut). An arrival under an ordinary
+      // speciation is a data error: the viewer keeps the vertical edge instead
+      // of drawing an arc. The donor is resolved by the shared rule, so the
+      // draw, the statistics and this check cannot disagree about one input.
       if (hasTransferBack(g)) {
+        const donor = g.parent ? resolveDonor(g) : null;
         if (!g.parent) {
           push(issues, "transferBackNoParent", "error", label, g.id);
-        } else if (!isDonor(g.parent)) {
+        } else if (!donor) {
           push(issues, "transferBackNoDonor", "error", label, g.id);
         } else {
           // Same-species transfers are gene flow WITHIN one lineage - a model
           // question, not a time-direction error - so they are reported under
           // their own code instead of "backwards in time".
-          const selfLoop = !!g.parent.speciesId && g.parent.speciesId === g.speciesId;
+          const selfLoop = !!donor.speciesId && donor.speciesId === g.speciesId;
           if (selfLoop) {
-            push(issues, "sameSpeciesTransfer", "warning", `${label} (${g.parent.speciesId})`, g.id);
+            push(issues, "sameSpeciesTransfer", "warning", `${label} (${donor.speciesId})`, g.id);
           }
           // Time-ordering evidence, strongest first:
           //  1. reaching an ANCESTOR species of the donor is backwards in time
@@ -195,16 +209,15 @@ export function checkConsistency(recon: Reconciliation): ConsistencyIssue[] {
           //  3. otherwise the direction is NOT assessable - topology depth is
           //     not time, so no pass/fail verdict is issued (an earlier version
           //     fell back to depth and could claim "passed" on that basis).
-          const donorSp = species.byName.get(g.parent.speciesId);
+          const donorSp = species.byName.get(donor.speciesId);
           const recipSp = species.byName.get(g.speciesId);
-          for (const arr of g.events) {
-            if (arr.type !== "transferBack") continue;
+          for (const arr of transferArrivals(g)) {
             if (selfLoop) continue;
             if (donorSp && recipSp && isAncestor(recipSp, donorSp)) {
               push(issues, "transferBackwardsInTime", "error", `${label} (into ancestor ${recipSp.name})`, g.id);
               continue;
             }
-            const donorTS = g.parent.endEvent.timeSlice;
+            const donorTS = donor.endEvent.timeSlice;
             const recipTS = arr.timeSlice;
             if (donorTS != null && recipTS != null) {
               if (recipTS < donorTS) {

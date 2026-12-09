@@ -118,10 +118,31 @@ export interface Reconciliation {
   warnings: string[];
 }
 
-/** A directed gene transfer, computed from branchingOut/transferBack pairs. */
+/**
+ * A directed gene transfer: one departure (`branchingOut`) and one arrival
+ * (`transferBack`).
+ *
+ * One edge per arrival event, never one per node or one per donor, so a lineage
+ * that arrives several times contributes several edges and each keeps its own
+ * donor, recipient, time slice and confidence. Computed by
+ * `model/transfers.ts`, which is the only place the donor rule is defined.
+ */
 export interface TransferEdge {
   id: string;
+  /** The departing node (`branchingOut`); may be an ancestor of `to` when the
+   *  lineage passed through a bifurcation out of the species tree. */
   from: GeneNode;
+  /** The node carrying the arrival event. */
   to: GeneNode;
   treeIndex: number;
+  /** 0-based position of this arrival among `to`'s transfer arrivals. */
+  arrivalIndex: number;
+  /** Species the lineage left. */
+  donorSpecies: string;
+  /** Species this arrival entered. */
+  recipientSpecies: string;
+  /** Time slice of this arrival, when the input gives one. */
+  timeSlice?: number;
+  /** Confidence of this arrival, when the input gives one. */
+  confidence?: number;
 }

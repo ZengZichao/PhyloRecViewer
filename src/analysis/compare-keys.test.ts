@@ -45,9 +45,27 @@ describe("compare keys: unnamed loss clades take part in the diff", () => {
     expect(d.disagreeB.size).toBe(1);
   });
 
-  it("keeps the union denominator honest: 2 comparable nodes per side, not 2 total", () => {
+  it("pairs the two losses by position and counts them as ONE comparable node", () => {
+    // The loss key is the node's position in the tree, not its event type and
+    // species: folding those compared dimensions into the key would turn one
+    // moved loss into two unrelated nodes (union 4). They are one matched pair,
+    // so the union is root + leaf + loss = 3.
     const d = computeDiff(lossIn("A"), lossIn("B"));
-    expect(d.union).toBe(4); // speciation + leaf + loss (A side) + loss (B side)
+    expect(d.union).toBe(3);
+    expect(d.compared).toBe(3);
+  });
+
+  it("reports a moved loss as a matched node with a species difference", () => {
+    const d = computeDiff(lossIn("A"), lossIn("B"));
+    expect(d.agreeEvent).toBe(3); // every node keeps its terminal event type
+    expect(d.agreeSpecies).toBe(2); // the loss moved from A to B
+    const lossPair = d.pairs.find((p) => p.eventA === "loss");
+    expect(lossPair).toBeDefined();
+    expect(lossPair!.speciesA).toBe("A");
+    expect(lossPair!.speciesB).toBe("B");
+    expect(lossPair!.agreeSpecies).toBe(false);
+    expect(lossPair!.agreeEvent).toBe(true);
+    expect(agreementPct(d)).toBe(67); // 2 of the 3 comparable nodes agree fully
   });
 
   it("scores identical documents at 100%", () => {

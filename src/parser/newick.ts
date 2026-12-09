@@ -9,7 +9,17 @@
 export interface NewickNode {
   name: string;
   length?: number;
+  /** Decoded tag values: `%7C`, `%3A`, … are already turned back into text. */
   nhx: Record<string, string>;
+  /**
+   * The same tag values exactly as written, still percent-encoded.
+   *
+   * A reader that has to split a value BEFORE decoding it needs these: the
+   * transfer-arrival tag `TB=` is written as `<donor>|<recipient>` with each
+   * side encoded separately, so decoding first turns a pipe inside a species
+   * name into a field separator and shifts every field after it.
+   */
+  nhxRaw: Record<string, string>;
   children: NewickNode[];
   /** Comment fragments that carried no `key=` and were therefore not decoded. */
   nhxUnparsed?: string[];
@@ -80,13 +90,18 @@ export function parseNewick(text: string): NewickNode[] {
     return `${what} (at offset ${pos}${snippet}).`;
   };
 
-  const parseComment = (): { nhx: Record<string, string>; unparsed: string[] } => {
+  const parseComment = (): {
+    nhx: Record<string, string>;
+    nhxRaw: Record<string, string>;
+    unparsed: string[];
+  } => {
     // s[pos] === "["
     const end = s.indexOf("]", pos);
     if (end < 0) throw new NewickParseError(at("Unterminated node comment (missing \"]\")"));
     const raw = s.slice(pos + 1, end);
     pos = end + 1;
     const nhx: Record<string, string> = {};
+    const nhxRaw: Record<string, string> = {};
     const unparsed: string[] = [];
     let c = raw;
     if (c.startsWith("&&NHX")) c = c.slice(5);
@@ -120,14 +135,16 @@ export function parseNewick(text: string): NewickNode[] {
       }
       const key = c.slice(i, eq).trim();
       if (/^[A-Za-z][A-Za-z0-9_.-]*$/.test(key)) {
-        nhx[key] = decodeNhxValue(c.slice(eq + 1, stop).trim());
+        const rawValue = c.slice(eq + 1, stop).trim();
+        nhxRaw[key] = rawValue;
+        nhx[key] = decodeNhxValue(rawValue);
       } else {
         unparsed.push(c.slice(i, stop).trim());
       }
       if (stop === c.length) break;
       i = stop + 1;
     }
-    return { nhx, unparsed };
+    return { nhx, nhxRaw, unparsed };
   };
 
   const parseLabel = (): string => {
@@ -183,7 +200,7 @@ export function parseNewick(text: string): NewickNode[] {
       throw new NewickParseError("Newick has too many nodes (possible malformed input).");
     }
     skipWs();
-    const node: NewickNode = { name: "", nhx: {}, children: [] };
+    const node: NewickNode = { name: "", nhx: {}, nhxRaw: {}, children: [] };
     if (s[pos] === "(") {
       pos++; // (
       for (;;) {
@@ -207,8 +224,9 @@ export function parseNewick(text: string): NewickNode[] {
     for (;;) {
       skipWs();
       if (s[pos] === "[") {
-        const { nhx, unparsed } = parseComment();
+        const { nhx, nhxRaw, unparsed } = parseComment();
         Object.assign(node.nhx, nhx);
+        Object.assign(node.nhxRaw, nhxRaw);
         if (unparsed.length) (node.nhxUnparsed ??= []).push(...unparsed);
         continue;
       }

@@ -7,7 +7,7 @@
  * heatmap and the transfer-network view.
  */
 import type { GeneNode, Reconciliation } from "../model/types";
-import { computeTransfers } from "../layout/transfers";
+import { computeTransfers } from "../model/transfers";
 
 /** Counts of each event kind. `transfer` counts transferBack arrivals. */
 export interface EventCounts {
@@ -224,8 +224,11 @@ export function computeStats(recon: Reconciliation): ReconStats {
   // Transfer departure -> recipient matrix (by species name).
   const pairMap = new Map<string, number>();
   for (const t of computeTransfers(recon)) {
-    const from = t.from.speciesId || "\u2014";
-    const to = t.to.speciesId || t.to.endEvent.destinationSpecies || "\u2014";
+    // Per ARRIVAL, not per node: a node whose arrivals enter different species
+    // contributes one matrix cell each, so a clade with several incoming
+    // transfers is not flattened onto its own host species.
+    const from = t.donorSpecies || "\u2014";
+    const to = t.recipientSpecies || "\u2014";
     const key = `${from}\u0000${to}`;
     pairMap.set(key, (pairMap.get(key) ?? 0) + 1);
   }

@@ -415,8 +415,10 @@ export function Canvas({
   );
 
   const onTransferClick = useCallback(
-    (edge: { from: { id: string } }) => {
-      setInspector({ kind: "transfer", id: `tr-${edge.from.id}` });
+    // The id names the ARRIVAL node and that node's arrival ordinal, so a clade
+    // with several transfers opens the arc the user actually clicked.
+    (edge: { to: { id: string }; arrivalIndex: number }) => {
+      setInspector({ kind: "transfer", id: `tr-${edge.to.id}@${edge.arrivalIndex}` });
     },
     [setInspector],
   );

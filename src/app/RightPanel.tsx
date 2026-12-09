@@ -1152,7 +1152,7 @@ function DiffTab() {
   };
 
   const exportCsv = () => {
-    const lines = ["name,family,event_a,event_b,species_a,species_b,donor_a,donor_b,recipient_a,recipient_b,time_slice_a,time_slice_b,agree_event,agree_species,agree_transfer"];
+    const lines = ["name,family,event_a,event_b,species_a,species_b,arrivals_a,arrivals_b,donor_a,donor_b,recipient_a,recipient_b,time_slice_a,time_slice_b,agree_event,agree_species,agree_transfer"];
     for (const p of diff.pairs) {
       const cell = (v: string | number | boolean | null) => {
         const strV = String(v ?? "");
@@ -1160,7 +1160,11 @@ function DiffTab() {
       };
       lines.push([
         cell(p.name), cell(p.family), cell(p.eventA), cell(p.eventB),
-        cell(p.speciesA), cell(p.speciesB), cell(p.donorA ?? ""), cell(p.donorB ?? ""),
+        cell(p.speciesA), cell(p.speciesB),
+        // Every arrival of the node, in file order; the four single-arrival
+        // columns beside them keep reporting the first one.
+        cell(p.arrivalsA.join(";")), cell(p.arrivalsB.join(";")),
+        cell(p.donorA ?? ""), cell(p.donorB ?? ""),
         cell(p.recipientA ?? ""), cell(p.recipientB ?? ""),
         cell(p.timeSliceA ?? ""), cell(p.timeSliceB ?? ""),
         cell(p.agreeEvent), cell(p.agreeSpecies), cell(p.agreeTransfer),

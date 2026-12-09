@@ -1,10 +1,10 @@
 /**
  * Regression tests for species-mapping and transfer comparison.
  *
- * The reviewer probe: two documents that place the SAME extant gene in
- * DIFFERENT species used to score 100% agreement, because only the terminal
- * event type was compared. These tests pin the fixed behaviour: a species
- * remapping is a disagreement, and transfer donor/recipient changes are
+ * A case that once scored 100% by mistake: two documents that place the SAME
+ * extant gene in DIFFERENT species agreed on the terminal event type, and that
+ * was the only dimension compared. These tests pin the intended behaviour: a
+ * species remapping is a disagreement, and transfer donor/recipient changes are
  * reported too.
  */
 import { describe, expect, it } from "vitest";
@@ -28,7 +28,7 @@ const leafIn = (species: string) =>
     <clade><eventsRec><leaf speciesLocation="${species}" geneName="g"/></eventsRec></clade>
   </clade></phylogeny></recGeneTree>`);
 
-describe("compare: species mapping is compared (reviewer probe)", () => {
+describe("compare: species mapping is compared", () => {
   it("no longer reports 100% when the same gene sits in a different species", () => {
     const d = computeDiff(parseRecPhyloXML(leafIn("A")), parseRecPhyloXML(leafIn("B")));
     // Event types agree for both pairs, but the leaf's species mapping differs;

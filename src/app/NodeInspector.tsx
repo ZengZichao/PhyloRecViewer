@@ -3,6 +3,7 @@ import { formatConfidence, useT, type Dict } from "../i18n";
 import { useStore } from "../state/store";
 import { APP_NAME, APP_VERSION } from "../version";
 import type { GeneNode } from "../model/types";
+import { resolveDonor, transferArrivals } from "../model/transfers";
 import { Icon } from "./Icon";
 import { usePresence } from "./hooks";
 
@@ -53,19 +54,27 @@ export function NodeInspector() {
           if (g) return { pane: pool.label, gene: g, family: tree.name || `${t.geneTree} ${tree.index + 1}`, transfer: null as null | { donor: string; recipient: string } };
         }
       } else {
-        // Transfer ids carry the arrival node id; find the owning node.
-        const nodeId = inspector.id.replace(/^tr-/, "");
+        // A transfer id names the ARRIVAL node and, after "@", which of that
+        // node's arrivals was clicked ("tr-<nodeId>@<n>"; a bare
+        // "tr-<nodeId>" means the first one).
+        const m = /^tr-(.+?)(?:@(\d+))?$/.exec(inspector.id);
+        const nodeId = m ? m[1] : inspector.id.replace(/^tr-/, "");
+        const wanted = m && m[2] ? Number(m[2]) : 0;
         for (const tree of pool.recon.geneTrees) {
           const g = tree.nodes.find((n) => n.id === nodeId);
           if (g) {
-            const arr = g.events.find((e) => e.type === "transferBack");
+            const arrivals = transferArrivals(g);
+            const arr = arrivals[Math.min(wanted, arrivals.length - 1)];
             if (arr) {
               return {
                 pane: pool.label,
                 gene: g,
                 family: tree.name ?? `#${tree.index + 1}`,
                 transfer: {
-                  donor: arr.speciesLocation || g.parent?.speciesId || t.inspNone,
+                  donor:
+                    arr.speciesLocation ||
+                    resolveDonor(g)?.speciesId ||
+                    t.inspNone,
                   recipient: arr.destinationSpecies || g.speciesId || t.inspNone,
                 },
               };

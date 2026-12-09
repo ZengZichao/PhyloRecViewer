@@ -117,7 +117,7 @@ XML 里加一段头注释，复核者所依赖的那两个数字就会失效。�
 |---|---|---|
 | `react`、`react-dom` | 18.3.1 | MIT |
 | `zustand` | 4.5.7 | MIT |
-| `fast-xml-parser`（含其 `strnum`） | 5.11.2 | MIT |
+| `fast-xml-parser`（含其 `strnum`） | 5.12.1 | MIT |
 | `jspdf` | 4.2.1 | MIT |
 | `svg2pdf.js` | 2.9.0 | MIT |
 | `d3-selection`、`d3-zoom`（含 `d3-*` 闭包） | 3.0.0 | ISC；仅 1 个叶子依赖 `d3-ease` 为 BSD-3-Clause |

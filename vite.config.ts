@@ -61,9 +61,11 @@ export default defineConfig({
     // default report also sweeps in unrelated generated .js assets.
     // `npm run coverage` is the entry point (see package.json) — the reporters
     // give a console summary for local runs plus html/lcov for CI artifacts.
-    // The generated coverage/ directory is git-ignored; the frozen summary the
-    // manuscript cites lives under docs/coverage-v0.1.2.json. CI uploads
-    // coverage/ as a build artifact.
+    // The generated coverage/ directory is git-ignored. The summary delivered
+    // with the submission is docs/coverage-submitted.json, produced by
+    // `npm run coverage` on the submitted source tree; docs/coverage-v0.1.2.json
+    // is the older summary kept for the version it names. CI uploads coverage/
+    // as a build artifact.
     coverage: {
       provider: "v8",
       reporter: ["text", "text-summary", "html", "lcov", "json-summary"],

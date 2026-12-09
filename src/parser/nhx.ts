@@ -41,7 +41,7 @@ import type {
 } from "../model/types";
 import { assignStableGeneIds, assignStableSpeciesIds } from "../model/stableId";
 import { resolveEndEventType } from "./recphyloxml";
-import { parseNewick, type NewickNode } from "./newick";
+import { decodeNhxValue, parseNewick, type NewickNode } from "./newick";
 import { parseSpeciesTree } from "./speciesTree";
 
 let NHX_SEQ = 0;
@@ -116,15 +116,27 @@ const arrivalIndex = (key: string): number =>
  * All transfer-arrival tags of a node, in written order (`TB`, then `TB2`,
  * `TB3`, …). Ordered by the number rather than by key order: a file may list its
  * tags in any order, and `TB10` sorts before `TB2` as text.
+ *
+ * The donor/recipient split happens on the RAW (still percent-encoded) value and
+ * each side is decoded afterwards. Decoding first would turn a `%7C` inside a
+ * species name back into a bare `|`, which is this tag's field separator, so
+ * `TB=A%7Cx|B` would be read as donor "A", recipient "x" and the real recipient
+ * would be dropped.
  */
-function arrivalTags(nd: NewickNode): { key: string; value: string }[] {
+function arrivalTags(nd: NewickNode): { key: string; donor: string; recipient: string }[] {
   const keys = Object.keys(nd.nhx)
     .filter(isArrivalTag)
     .sort((a, b) => arrivalIndex(a) - arrivalIndex(b));
-  const out: { key: string; value: string }[] = [];
+  const out: { key: string; donor: string; recipient: string }[] = [];
   for (const k of keys) {
-    const v = nd.nhx[k];
-    if (v != null && v !== "") out.push({ key: k, value: v });
+    const raw = nd.nhxRaw?.[k] ?? nd.nhx[k];
+    if (raw == null || raw === "") continue;
+    const [rawDonor, rawRecipient = ""] = raw.replace(/^@/, "").split("|");
+    out.push({
+      key: k,
+      donor: decodeNhxValue(rawDonor ?? ""),
+      recipient: decodeNhxValue(rawRecipient),
+    });
   }
   return out;
 }
@@ -161,14 +173,15 @@ function classify(nd: NewickNode, warnings: string[]): Classified {
   const bifurc = flag(nd.nhx.BC);
 
   const arrivals: Classified["arrivals"] = [];
-  for (const { value } of arrivalTags(nd)) {
-    const [donor, recipient] = value.replace(/^@/, "").split("|");
+  for (const { donor, recipient } of arrivalTags(nd)) {
     // An unknown donor/recipient is left ABSENT from the model rather than
     // written as `"?"`, so the node inspector and re-exported files never show
     // or smuggle the banned empty mark (see markToAbsent above).
     arrivals.push({
       donor: markToAbsent(donor),
-      recipient: markToAbsent(recipient) ?? speciesOf(nd),
+      // An empty recipient (a third-party `TB=<donor>` with no separator) falls
+      // back to the node's own species, exactly as a missing one does.
+      recipient: markToAbsent(recipient) || speciesOf(nd),
     });
   }
 

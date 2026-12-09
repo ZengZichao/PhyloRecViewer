@@ -4,7 +4,7 @@ import {
   type LayoutOptions,
 } from "../layout";
 import { optimizeCrossings, transferCrossings } from "../layout/optimize";
-import { computeTransfers } from "../layout/transfers";
+import { computeTransfers } from "../model/transfers";
 import type { Reconciliation } from "../model/types";
 import { ALL_EVENTS, type EventFilter } from "../analysis/focus";
 import { detectEncodingProblem, parseMerged, parseReconciliation, detectFormat } from "../parser/formats";

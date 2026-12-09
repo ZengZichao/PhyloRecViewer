@@ -8,6 +8,7 @@ import type {
   TransferEdge,
 } from "../model/types";
 import type { LayoutResult } from "../layout";
+import { departureNodeIds } from "../model/transfers";
 import { gnPos, spPos, type Positions } from "../layout/positions";
 import { rootStubLen } from "../layout/species";
 import {
@@ -350,6 +351,8 @@ const SceneContent = memo(function SceneContent({
   // the user picked (see `SceneProps.dict`). Omitted = the live on-screen one.
   const t = dict ?? liveT;
   const { reconciliation: recon, transfers, width, height, positions: pos } = result;
+  // Vertical edges that the transfer arcs replace (see model/transfers.ts).
+  const departed = departureNodeIds(transfers);
   const { species } = recon;
   const hidden = result.hiddenIds;
   const collapsed = result.collapsedIds;
@@ -376,7 +379,7 @@ const SceneContent = memo(function SceneContent({
       <g className="gene-layer">
         {recon.geneTrees.map((tree) => (
           <Fragment key={tree.index}>
-            {renderGeneEdges(tree.nodes, theme, options, proj, pos, species, highlight, hidden, detail, colorOf(tree.index), viewport, hideOutside)}
+            {renderGeneEdges(tree.nodes, theme, options, proj, pos, species, highlight, hidden, detail, colorOf(tree.index), viewport, hideOutside, departed)}
             {renderGeneGlyphs(tree.nodes, theme, options, proj, pos, highlight, hidden, collapsed, detail, t, colorOf(tree.index), {
               interactive,
               onGeneEnter,
@@ -646,17 +649,6 @@ function renderSpeciesCladeLabels(
 // gene edges
 // --------------------------------------------------------------------------
 
-function isTransferArrival(g: GeneNode): boolean {
-  return g.events.some((e) => e.type === "transferBack");
-}
-
-// A transfer arrival's edge is only dropped when its parent is a genuine donor,
-// mirroring layout/transfers.computeTransfers so the arc layer and the tree
-// edges stay consistent.
-function isTransferDonor(g: GeneNode): boolean {
-  return g.endEvent.type === "branchingOut" || g.endEvent.type === "bifurcationOut";
-}
-
 /**
  * Opacity for a node under the lineage/search highlight set. Nodes hidden by
  * "show only matches" are skipped entirely by the render functions below
@@ -732,6 +724,7 @@ function renderGeneEdges(
   color: string,
   viewport: CullRect | null,
   hideOutside?: Set<string> | null,
+  departed?: Set<string> | null,
 ) {
   // Halos double the path count; drop them when zoomed far out.
   const halo = options.haloUnderGenes && detail !== "low";
@@ -740,11 +733,12 @@ function renderGeneEdges(
     if (hidden.has(g.id)) continue;
     for (const c of g.children) {
       if (hidden.has(c.id)) continue;
-      // A transfer arrival is drawn as an arc (in the transfer layer) and its
-      // vertical tree edge dropped - but ONLY when the parent really is a
-      // donor. An unpaired transferBack under a normal node keeps its tree edge
-      // so the drawn topology matches the file.
-      if (isTransferArrival(c) && isTransferDonor(g)) continue;
+      // The departed path out of a species - the arrival nodes and any
+      // out-of-tree bifurcation on the way - is drawn as transfer arcs (in the
+      // transfer layer), so its vertical tree edges are dropped. An unpaired
+      // transferBack (no departure above it) keeps its tree edge so the drawn
+      // topology matches the file.
+      if (departed && departed.has(c.id)) continue;
       // "Show only matches": hidden nodes are not rendered at all, so they
       // stay un-hoverable / un-clickable (opacity alone keeps them interactive).
       if (hideOutside && !hideOutside.has(c.id)) continue;
@@ -1217,13 +1211,14 @@ function renderTransfers(
     const idx = pairSeen.get(pairKey) ?? 0;
     pairSeen.set(pairKey, idx + 1);
     const bow = Math.min(0.5, options.transferBow + idx * 0.09);
-    const donorSp = t.from.speciesId || t.from.endEvent.speciesLocation || dict.inspNone;
-    const recipSp = t.to.speciesId || t.to.endEvent.destinationSpecies || dict.inspNone;
-    const arrival = t.to.events.find((e) => e.type === "transferBack");
+    // One arc per arrival, so the tooltip reports that arrival's own donor,
+    // recipient, time slice and confidence rather than the node's first one.
+    const donorSp = t.donorSpecies || dict.inspNone;
+    const recipSp = t.recipientSpecies || dict.inspNone;
     const title =
       `${dict.event.transferBack}: ${donorSp} → ${recipSp}` +
-      (arrival?.timeSlice != null ? `\n${dict.inspTimeSlice}: ${arrival.timeSlice}` : "") +
-      (arrival?.confidence != null ? `\n${dict.inspConfidence}: ${formatConfidence(arrival.confidence)}` : "");
+      (t.timeSlice != null ? `\n${dict.inspTimeSlice}: ${t.timeSlice}` : "") +
+      (t.confidence != null ? `\n${dict.inspConfidence}: ${formatConfidence(t.confidence)}` : "");
     return (
       <path
         key={t.id}

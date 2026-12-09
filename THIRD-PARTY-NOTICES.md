@@ -145,7 +145,7 @@ out of the installed tree at the versions the lockfile resolves to:
 |---|---|---|
 | `react`, `react-dom` | 18.3.1 | MIT |
 | `zustand` | 4.5.7 | MIT |
-| `fast-xml-parser` (and its `strnum`) | 5.11.2 | MIT |
+| `fast-xml-parser` (and its `strnum`) | 5.12.1 | MIT |
 | `jspdf` | 4.2.1 | MIT |
 | `svg2pdf.js` | 2.9.0 | MIT |
 | `d3-selection`, `d3-zoom` (and the `d3-*` closure) | 3.0.0 | ISC; one leaf, `d3-ease`, BSD-3-Clause |

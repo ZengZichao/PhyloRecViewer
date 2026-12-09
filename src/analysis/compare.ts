@@ -11,6 +11,7 @@
  * compared dimension, are reported as disagreements.
  */
 import type { GeneNode, GeneTree, Reconciliation } from "../model/types";
+import { resolveDonor, transferArrivals } from "../model/transfers";
 
 /** One matched pair of nodes with the detail both sides of the diff table need. */
 export interface MatchedPair {
@@ -23,6 +24,13 @@ export interface MatchedPair {
   eventB: string;
   speciesA: string;
   speciesB: string;
+  /**
+   * Every transfer arrival of the node as "donor→recipient", in file order.
+   * The comparison uses the whole multiset; these lists are what the diff table
+   * and its CSV carry.
+   */
+  arrivalsA: string[];
+  arrivalsB: string[];
   /** Donor species of the first transfer arrival (null when the node has none). */
   donorA: string | null;
   donorB: string | null;
@@ -81,18 +89,30 @@ function leafSetKey(g: GeneNode): string {
   return leaves.sort().join("|");
 }
 
-function keyOf(g: GeneNode): string {
+/**
+ * Matching key for one node.
+ *
+ * `parentKey` and `siblingIndex` are only used by the unnamed childless case,
+ * which has no name and no descendants to derive an identity from.
+ */
+function keyOf(g: GeneNode, parentKey: string, siblingIndex: number): string {
   if (g.endEvent.type === "leaf") return `L:${g.endEvent.geneName || g.name}`;
   if (g.name) return `I:${g.name}`;
   // Unnamed internal node: match by descendant leaf set (topology) so NHX trees,
   // whose internals are unnamed, take part in the comparison.
   if (g.children.length > 0) return `T:${leafSetKey(g)}`;
-  // Unnamed AND childless - the shape of a recPhyloXML `<loss/>` written without
-  // a `<name>`. A name-derived key would be "" here, which
-  // leaves the node out of both matching and the `union` denominator, so two
-  // reconciliations that disagree only on which species a loss happened in
-  // would score 100% agreement. Key it on the event identity instead.
-  return `X:${g.endEvent.type}:${g.speciesId}:${leafSetKey(g)}`;
+  // Unnamed AND childless - the shape of a recPhyloXML `<loss/>` (or a bare
+  // `<transferBack/>`) written without a `<name>`.
+  //
+  // The key must NOT contain the event type or the host species: those are the
+  // dimensions this module compares ages, so folding them into the identity
+  // makes a node that moved to another species look like two unrelated nodes -
+  // one "only in A" plus one "only in B" - instead of one matched node with a
+  // species difference. Position in the tree (the parent's own key plus the
+  // child's ordinal) is independent of both dimensions and stable whenever the
+  // two inputs share a topology, which is the assumption comparison already
+  // makes for unnamed internals.
+  return `C:${parentKey}~${siblingIndex}`;
 }
 
 /**
@@ -115,41 +135,66 @@ function indexByKey(recon: Reconciliation): Map<string, GeneNode> {
   const seen = new Map<string, number>();
   for (const tree of recon.geneTrees) {
     const scope = familyScope(tree);
-    for (const g of tree.nodes) {
-      const base = scope + keyOf(g);
+    // Pre-order, so a parent's key exists before its children ask for it.
+    const walk = (g: GeneNode, parentKey: string, siblingIndex: number): void => {
+      const base = scope + keyOf(g, parentKey, siblingIndex);
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       map.set(n === 0 ? base : `${base}#${n}`, g);
-    }
+      g.children.forEach((c, i) => walk(c, base, i));
+    };
+    walk(tree.root, "root", 0);
   }
   return map;
 }
 
-/** First transfer arrival of a node, as (donor, recipient, timeSlice). */
-function arrivalOf(g: GeneNode): {
+/** One transfer arrival, reduced to what the comparison reports. */
+interface ArrivalRef {
   donor: string | null;
   recipient: string | null;
   timeSlice: number | null;
-} {
-  const t = g.events.find((e) => e.type === "transferBack");
-  if (!t) return { donor: null, recipient: null, timeSlice: null };
-  return {
-    donor: t.speciesLocation ?? g.parent?.speciesId ?? null,
-    recipient: t.destinationSpecies ?? g.speciesId ?? null,
+}
+
+/**
+ * EVERY transfer arrival of a node, in file order.
+ *
+ * The parser accepts several arrivals on one node and the exporter writes them
+ * back one for one, so comparing only the first one would let two histories that
+ * differ in their second arrival score as agreeing transfers.
+ */
+function arrivalsOf(g: GeneNode): ArrivalRef[] {
+  const fallbackDonor = resolveDonor(g)?.speciesId ?? g.parent?.speciesId ?? null;
+  return transferArrivals(g).map((t) => ({
+    donor: t.speciesLocation ?? fallbackDonor,
+    recipient: t.destinationSpecies ?? (g.speciesId || null),
     timeSlice: t.timeSlice ?? null,
-  };
+  }));
+}
+
+/**
+ * Comparable form of an arrival list: one "donor→recipient" string per arrival,
+ * sorted. Sorted rather than file-ordered so a file that lists its arrivals in
+ * another order is not reported as a difference, and one entry per arrival so a
+ * repeated donor/recipient pair stays a repeated pair (a multiset, not a set).
+ * The time slice is shown in the table but is not part of this signature: it is
+ * optional in recPhyloXML, so making it a criterion would report a difference
+ * whenever one tool omits it.
+ */
+function arrivalSignature(a: ArrivalRef[]): string[] {
+  return a.map((x) => `${x.donor ?? ""}\u2192${x.recipient ?? ""}`).sort();
 }
 
 function pairOf(a: GeneNode, b: GeneNode, family: string): MatchedPair {
-  const arrA = arrivalOf(a);
-  const arrB = arrivalOf(b);
+  const listA = arrivalsOf(a);
+  const listB = arrivalsOf(b);
+  const firstA = listA[0];
+  const firstB = listB[0];
   const eventA = a.endEvent.type;
   const eventB = b.endEvent.type;
   const speciesA = a.speciesId || a.endEvent.speciesLocation || "";
   const speciesB = b.speciesId || b.endEvent.speciesLocation || "";
-  const hasTransferA = arrA.donor !== null || arrA.recipient !== null;
-  const hasTransferB = arrB.donor !== null || arrB.recipient !== null;
-  const transferCompared = hasTransferA || hasTransferB;
+  const sigA = arrivalSignature(listA);
+  const sigB = arrivalSignature(listB);
   return {
     aId: a.id,
     bId: b.id,
@@ -159,17 +204,20 @@ function pairOf(a: GeneNode, b: GeneNode, family: string): MatchedPair {
     eventB,
     speciesA,
     speciesB,
-    donorA: arrA.donor,
-    donorB: arrB.donor,
-    recipientA: arrA.recipient,
-    recipientB: arrB.recipient,
-    timeSliceA: arrA.timeSlice,
-    timeSliceB: arrB.timeSlice,
+    arrivalsA: sigA,
+    arrivalsB: sigB,
+    donorA: firstA?.donor ?? null,
+    donorB: firstB?.donor ?? null,
+    recipientA: firstA?.recipient ?? null,
+    recipientB: firstB?.recipient ?? null,
+    timeSliceA: firstA?.timeSlice ?? null,
+    timeSliceB: firstB?.timeSlice ?? null,
     agreeEvent: eventA === eventB,
     agreeSpecies: speciesA === speciesB,
+    // Element-wise over the sorted signatures: same count, same pairs, same
+    // multiplicity, regardless of the order the file lists them in.
     agreeTransfer:
-      !transferCompared ||
-      (arrA.donor === arrB.donor && arrA.recipient === arrB.recipient),
+      sigA.length === sigB.length && sigA.every((v, i) => v === sigB[i]),
   };
 }
 

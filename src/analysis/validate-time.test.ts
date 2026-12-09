@@ -1,5 +1,5 @@
 /**
- * Regression tests for the reviewer-flagged time-model and semantics checks:
+ * Regression tests for the time-model and semantic checks:
  *  - a same-species transfer is reported under its own code, not "backwards in time";
  *  - with no timeSlice evidence the time direction is "not assessable" (info),
  *    never a silent pass;
