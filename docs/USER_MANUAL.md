@@ -127,7 +127,7 @@ The default window size is 1320×860 (minimum 900×600).
 
 ### 2.2 Browser build
 
-The build output lives in `dist/`. Serve it over HTTP with `npm run preview` and open the printed `http://localhost:4173/` address: the bundle loads its JavaScript as ES modules, which browsers refuse to run from a `file://` page, so double-clicking `dist/index.html` shows a blank window. The browser build uses the browser's file picker and download flow; native file dialogs and OS file associations are **not** supported. Everything else (canvas, analysis, export-to-download) matches the desktop build.
+The build output lives in `dist/`. Serve it over HTTP with `npm run preview` and open the printed `http://localhost:4173/` address: the bundle loads its JavaScript as ES modules, which browsers refuse to run from a `file://` page, so double-clicking `dist/index.html` shows a blank window. The browser build uses the browser's file picker and download flow; native file dialogs and OS file associations are **not** supported. Everything else (canvas, analysis, export-to-download) matches the desktop build. The first online visit also stores the page and its build assets in the browser's offline cache, so the app can be reopened without a network connection afterwards; a later visit while online refreshes that copy.
 
 ### 2.3 Running from source (developers)
 
@@ -526,7 +526,7 @@ The **Export** menu (disabled while empty; `⌘E` / `Ctrl+E` exports PNG directl
 - **NHX (extended dialect)…**: this item in the Export menu's Data section writes the current reconciliation as NHX-annotated gene trees (NHX is Newick carrying `[&&NHX]` event annotations — the menu has no separate Newick item), saved as `<filename>.nhx`. NHX is an **extended event format** of this app, not a universal exchange format: the export writes **all transfer arrivals** (`TB=`, further arrivals on the same node as `TB2=`, `TB3=` and so on, with no upper limit), `timeSlice` (`TS=`) and event confidence (`CN=`) **of the terminal event**, node support (`B=`), and the branch length both as the standard Newick `:length` and a redundant `BL=` tag; where a node has no species of its own, its `S=` tag is taken from the nearest ancestor that has one. A time slice or confidence attached to a transfer **arrival** has no place in this dialect and is not written. It also loses the **species tree itself** (NHX rebuilds it from `S=` tags), **species branch lengths**, **gene-tree names**, and **species never sampled by any gene tree**.
 - **recPhyloXML (full export, re-readable)**: the headless CLI writes the reconciliation back as recPhyloXML with the species tree (including branch lengths), every event, multiple `transferBack` arrivals, `timeSlice` and confidence intact (`npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`; the CLI also exports SVG / HTML / NHX and writes stats / checks reports — see [Section 18](#18-known-limitations) for what it does not export).
 
-> Desktop builds use the native save dialog; the browser build downloads to the default downloads folder.
+> Desktop builds use the native save dialog; the browser build downloads to the default downloads folder. On macOS and Linux, saving over an existing file keeps the permissions that file already had, while a new file gets the system's default permissions for new files — usually readable by other users unless your system restricts that. The write is atomic, so an interrupted save leaves the previous file intact.
 
 ---
 

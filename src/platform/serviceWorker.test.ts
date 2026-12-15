@@ -49,3 +49,31 @@ describe("service worker: a redeploy reaches a returning visitor", () => {
     expect(SOURCE).toContain("url.origin !== self.location.origin");
   });
 });
+
+describe("service worker: one online visit is enough to work offline", () => {
+  /** The `install` handler, up to the `activate` handler that follows it. */
+  function installBranch(): string {
+    const start = SOURCE.indexOf('self.addEventListener("install"');
+    const end = SOURCE.indexOf('self.addEventListener("activate"');
+    expect(start, "the worker must fill its cache on install").toBeGreaterThan(-1);
+    expect(end, "install must be followed by activate").toBeGreaterThan(start);
+    return SOURCE.slice(start, end);
+  }
+
+  it("precaches the entry document and the assets it names", () => {
+    // Caching only while controlling a page starts at the second visit, because
+    // the worker is registered after `load`; the first visit stays uncached
+    // unless `install` fetches the document and its hashed assets itself.
+    const install = installBranch();
+    expect(install).toContain("caches.open(CACHE)");
+    expect(install).toContain("cache.put(");
+    expect(install).toContain("entryAssets(");
+  });
+
+  it("waits for the prefetch before taking over", () => {
+    const install = installBranch();
+    const waitAt = install.indexOf("event.waitUntil");
+    expect(waitAt, "install must keep the event alive while it caches").toBeGreaterThan(-1);
+    expect(waitAt).toBeLessThan(install.indexOf("skipWaiting"));
+  });
+});
