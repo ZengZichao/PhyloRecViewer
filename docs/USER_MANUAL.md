@@ -721,7 +721,7 @@ The format is auto-detected; no manual selection needed:
 | File dialog | Native system | Browser default |
 | File-association open | Supported | Not supported |
 | Save location | Chosen path | Downloads folder |
-| Offline | Fully offline | Offline after first load |
+| Offline | Fully offline | Offline after the first load (the first visit fills the cache) |
 
 ### Q8 How to recover a closed tab that had annotations
 
@@ -735,6 +735,7 @@ Closing a tab with unsaved annotations / mirroring / colors asks for confirmatio
 - **Parser diagnostics are English canonical strings**: the UI translates the messages it knows through `i18nDiagnostics.ts`; a message without a translation is shown in English.
 - **Zoom / pan camera is not saved**: neither sessions nor the autosave store each canvas's zoom/pan state; restored views re-fit to the content.
 - **PDF font embedding depends on the environment**: the PDF is vector, with text embedded using the fonts available to the converter; the full-page raster fallback kicks in only when the converter errors.
+- **The browser build caches itself on the first visit**: the page and its main script/style are stored for offline use; the vector-PDF converter is loaded on demand, so exporting a PDF requires one online export before it works offline.
 - **The headless CLI (`npm run cli`) exports SVG / HTML / recPhyloXML / NHX and JSON stats + checks, but no PNG** (rasterization needs a browser canvas).
 - **Compare agreement covers event type + species mapping + transfer donor/recipient — not topology or support values**: nodes are matched by gene/family name (unnamed clades by their leaf set), so renamed clades count as mismatches, and differing clade support is not compared.
 

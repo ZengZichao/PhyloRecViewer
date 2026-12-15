@@ -57,5 +57,5 @@ PhyloRecViewer 是一款**离线**桌面查看器（Tauri v2），同时提供 W
 * webview 未被授予 `fs:*` capability；对话框由 Rust 侧处理。
 * 严格的 CSP，并设置 `object-src 'none'`、`base-uri 'none'`、`frame-ancestors 'none'`。
 * 打包产物中不包含生产环境的 source map。
-* 原子保存（先写入临时文件，再重命名），使被中断的导出不会留下写了一半的文件。
+* 原子保存（先写入临时文件，再重命名），使被中断的导出不会留下写了一半的文件；替换时沿用目标文件原有的权限，因此重写私有文件不会让它变成其他用户可读。
 * 会话 / 自动保存的输入在选项抵达布局与渲染引擎之前，会先经过取值钳制与净化（`sanitizeLayoutOptions`、`sanitizeRenderOptions`）。

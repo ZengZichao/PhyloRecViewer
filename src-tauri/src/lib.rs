@@ -35,6 +35,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 // `emit` and the `Opened` event exist only where the OS delivers associated
@@ -331,26 +332,74 @@ fn write_granted(grants: &PathGrants, path: &Path, bytes: &[u8]) -> Result<(), S
     write_atomic(path, bytes)
 }
 
+/// Sequence number appended to temporary-file names. The process id alone is
+/// not enough: a leftover temp file from an earlier run that happened to have
+/// the same pid would make `create_new` fail, and two saves racing on one path
+/// would collide with each other.
+static TEMP_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+/// How many temporary names to try before giving up.
+const TEMP_ATTEMPTS: u64 = 8;
+
+/// Permissions a saved file should end up with on Unix.
+///
+/// Overwriting keeps the mode the file already had: a document the user made
+/// private (`0600`) must not become group/other readable merely because the app
+/// rewrote it. A brand-new file keeps the historical `0644`, so exported
+/// figures and sessions stay readable in shared directories and pipelines; the
+/// process umask can still narrow that.
+#[cfg(unix)]
+fn saved_mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path)
+        .map(|m| m.permissions().mode() & 0o7777)
+        .unwrap_or(0o644)
+}
+
+/// Create the sibling temporary file [`write_atomic`] writes into. The name is
+/// unique per attempt, so neither a crashed earlier run nor a concurrent save
+/// can block it.
+fn create_temp(path: &Path) -> Result<(PathBuf, std::fs::File), String> {
+    #[cfg(unix)]
+    let mode = saved_mode(path);
+    let mut last_error = None;
+    for _ in 0..TEMP_ATTEMPTS {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(format!(
+            ".tmp-{}-{}",
+            std::process::id(),
+            TEMP_SERIAL.fetch_add(1, Ordering::Relaxed)
+        ));
+        let tmp = PathBuf::from(name);
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(mode);
+        }
+        match opts.open(&tmp) {
+            Ok(file) => return Ok((tmp, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last_error = Some(e),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err(match last_error {
+        Some(e) => format!("could not create a temporary file: {e}"),
+        None => "could not create a temporary file".to_string(),
+    })
+}
+
 /// Atomically write `bytes` to `path`: create a sibling temp file, write, fsync,
 /// then rename over the target. Any failure after the temp file is created
 /// removes it, so we never leave a stray `*.tmp-*` behind on a full disk or a
 /// permission error, and `sync_all` flushes data before the rename so a
-/// power loss cannot leave a truncated 0-byte overwrite.
+/// power loss cannot leave a truncated 0-byte overwrite. The temporary file
+/// starts with the target's own permissions, so replacing a file never widens
+/// them.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     validate_save_path(path)?;
-    let mut tmp = path.as_os_str().to_os_string();
-    tmp.push(format!(".tmp-{}", std::process::id()));
-    let tmp = PathBuf::from(tmp);
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        // 0o644 so exported figures/sessions remain group/other readable in
-        // shared directories and pipelines.
-        opts.mode(0o644);
-    }
-    let mut file = opts.open(&tmp).map_err(|e| e.to_string())?;
+    let (tmp, mut file) = create_temp(path)?;
     if let Err(e) = std::io::Write::write_all(&mut file, bytes) {
         drop(file);
         let _ = std::fs::remove_file(&tmp);
@@ -365,6 +414,16 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.to_string());
+    }
+    // On Unix the rename is only durable once the directory entry has been
+    // synced, otherwise a crash right after "saved" can still leave the old
+    // file in place. Best effort: the new data is already on disk, so a
+    // filesystem that refuses to sync a directory must not fail the save.
+    #[cfg(unix)]
+    if let Some(dir) = path.parent() {
+        if let Ok(dir) = std::fs::File::open(dir) {
+            let _ = dir.sync_all();
+        }
     }
     Ok(())
 }
@@ -765,6 +824,66 @@ mod tests {
         assert_eq!(std::fs::read(&target).unwrap(), b"v2");
         // A sibling the dialog never issued stays unwritable.
         assert!(write_granted(&grants, &dir.join("other.png"), b"x").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn overwrite_keeps_the_permissions_the_file_already_had() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch_dir("mode");
+        let target = dir.join("private.nhx");
+        std::fs::write(&target, "(A);").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let grants = PathGrants::default();
+        grants.grant(&target);
+        write_granted(&grants, &target, b"(B);").unwrap();
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "a private file must stay private");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "(B);");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_file_is_owner_writable_and_never_world_writable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch_dir("mode-new");
+        let target = dir.join("figure.svg");
+        let grants = PathGrants::default();
+        grants.grant(&target);
+        write_granted(&grants, &target, b"<svg/>").unwrap();
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode & 0o200, 0o200);
+        assert_eq!(mode & 0o002, 0);
+    }
+
+    #[test]
+    fn two_saves_never_pick_the_same_temporary_file() {
+        let dir = scratch_dir("temp-names");
+        let target = dir.join("out.nhx");
+        let (first, first_file) = create_temp(&target).unwrap();
+        let (second, second_file) = create_temp(&target).unwrap();
+        assert_ne!(first, second);
+        drop(first_file);
+        drop(second_file);
+        std::fs::remove_file(&first).unwrap();
+        std::fs::remove_file(&second).unwrap();
+        assert!(!first.exists());
+    }
+
+    #[test]
+    fn a_leftover_temporary_file_never_blocks_a_save() {
+        // The old writer reused `<path>.tmp-<pid>`, so a crash left a file
+        // behind that made every later save fail once the pid was reused.
+        let dir = scratch_dir("temp-stale");
+        let target = dir.join("out.nhx");
+        let stale = PathBuf::from(format!("{}.tmp-{}", target.display(), std::process::id()));
+        std::fs::write(&stale, "leftover").unwrap();
+        let grants = PathGrants::default();
+        grants.grant(&target);
+        write_granted(&grants, &target, b"(A);").unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "(A);");
+        assert_eq!(std::fs::read_to_string(&stale).unwrap(), "leftover");
+        std::fs::remove_file(&stale).unwrap();
     }
 
     #[test]

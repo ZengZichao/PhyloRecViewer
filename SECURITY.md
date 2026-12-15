@@ -93,6 +93,8 @@ a version is superseded.
 * A strict CSP, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
 * No production source maps in the packaged bundle.
 * Atomic save (write to a temporary file, then rename) so an interrupted export
-  cannot leave a half-written file in place.
+  cannot leave a half-written file in place. The replacement keeps the
+  permissions the target file already had, so rewriting a private file never
+  makes it readable by other users.
 * Session / autosave input is clamped and sanitised before options reach the
   layout and render engines (`sanitizeLayoutOptions`, `sanitizeRenderOptions`).
