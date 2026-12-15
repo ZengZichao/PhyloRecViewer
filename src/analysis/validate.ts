@@ -137,7 +137,7 @@ export function checkConsistency(recon: Reconciliation): ConsistencyIssue[] {
           unknownRefs.add(ev.destinationSpecies);
         }
       }
-      for (const name of unknownRefs) push(issues, "unknownSpecies", "warning", name);
+      for (const name of unknownRefs) push(issues, "unknownSpecies", "warning", name, g.id);
 
       // Gene node without any species. A bifurcation out of the sampled tree is
       // exempt: the schema's BifurcationOutRec carries no speciesLocation
@@ -195,29 +195,33 @@ export function checkConsistency(recon: Reconciliation): ConsistencyIssue[] {
         } else if (!donor) {
           push(issues, "transferBackNoDonor", "error", label, g.id);
         } else {
-          // Same-species transfers are gene flow WITHIN one lineage - a model
-          // question, not a time-direction error - so they are reported under
-          // their own code instead of "backwards in time".
-          const selfLoop = !!donor.speciesId && donor.speciesId === g.speciesId;
-          if (selfLoop) {
-            push(issues, "sameSpeciesTransfer", "warning", `${label} (${donor.speciesId})`, g.id);
-          }
-          // Time-ordering evidence, strongest first:
-          //  1. reaching an ANCESTOR species of the donor is backwards in time
-          //     (pure structure, no time data needed);
-          //  2. explicit timeSlice values on both sides are compared directly;
-          //  3. otherwise the direction is NOT assessable - topology depth is
-          //     not time, so no pass/fail verdict is issued (an earlier version
-          //     fell back to depth and could claim "passed" on that basis).
+          // Each arrival enters its OWN species. Judging them all against the
+          // node's `speciesId` - which only mirrors the FIRST arrival - both
+          // missed real direction errors and invented wrong ones on a node whose
+          // arrivals land in different species.
           const donorSp = species.byName.get(donor.speciesId);
-          const recipSp = species.byName.get(g.speciesId);
+          const donorTS = donor.endEvent.timeSlice;
           for (const arr of transferArrivals(g)) {
-            if (selfLoop) continue;
+            const recipient = arr.destinationSpecies || g.speciesId;
+            // Same-species transfers are gene flow WITHIN one lineage - a model
+            // question, not a time-direction error - so they are reported under
+            // their own code instead of "backwards in time".
+            if (!!donor.speciesId && donor.speciesId === recipient) {
+              push(issues, "sameSpeciesTransfer", "warning", `${label} (${recipient})`, g.id);
+              continue;
+            }
+            const recipSp = species.byName.get(recipient);
+            // Time-ordering evidence, strongest first:
+            //  1. reaching an ANCESTOR species of the donor is backwards in time
+            //     (pure structure, no time data needed);
+            //  2. explicit timeSlice values on both sides are compared directly;
+            //  3. otherwise the direction is NOT assessable - topology depth is
+            //     not time, so no pass/fail verdict is issued (an earlier version
+            //     fell back to depth and could claim "passed" on that basis).
             if (donorSp && recipSp && isAncestor(recipSp, donorSp)) {
               push(issues, "transferBackwardsInTime", "error", `${label} (into ancestor ${recipSp.name})`, g.id);
               continue;
             }
-            const donorTS = donor.endEvent.timeSlice;
             const recipTS = arr.timeSlice;
             if (donorTS != null && recipTS != null) {
               if (recipTS < donorTS) {

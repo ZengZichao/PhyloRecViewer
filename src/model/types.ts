@@ -56,6 +56,13 @@ export interface NodeSupport {
 export interface SpeciesNode {
   id: string;
   name: string;
+  /**
+   * True when the input carried no name for this clade and `name` is the
+   * parser's internal placeholder. Such a node has NO scientific name: the
+   * display layer shows the empty mark and an export writes it back as an
+   * unnamed clade instead of turning the placeholder into real data.
+   */
+  synthetic?: boolean;
   children: SpeciesNode[];
   parent: SpeciesNode | null;
   /** 0-based distance from the root. */

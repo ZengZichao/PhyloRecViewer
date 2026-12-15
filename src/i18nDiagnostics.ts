@@ -298,8 +298,10 @@ export const RULES: Rule[] = [
     zh: 'XML 声明为 encoding="$1"，但文件按 UTF-8 解码。不支持非 UTF-8 文件（如 $1）；请另存为 UTF-8。',
   },
   {
-    re: /^This file could not be decoded as UTF-8 \(it starts with a replacement character\)\.[\s\S]*$/,
-    zh: "此文件无法按 UTF-8 解码（以替换字符开头）。请另存为 UTF-8。",
+    // Covers the whole file, not just its first character: an undecodable byte
+    // is what leaves U+FFFD behind, wherever in the text it sits.
+    re: /^This file could not be decoded as UTF-8: it contains a replacement character, which is what an undecodable byte becomes\.[\s\S]*$/,
+    zh: "此文件无法按 UTF-8 解码：其中含有替换字符，这是无法解码的字节留下的痕迹。受影响的名称会显示为「�」。请另存为 UTF-8。",
   },
 
   // ---- session ----

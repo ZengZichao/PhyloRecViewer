@@ -519,7 +519,7 @@ describe("id and reference integrity across panes", () => {
     const svg = render(3, true);
     const reparsed = parseMarkup(svg);
     const refs = refsIn(svg);
-    expect(refs.some((r) => r.startsWith("rpv-tube-"))).toBe(true);
+    expect(refs.some((r) => r.includes("rpv-tube-"))).toBe(true);
     for (const ref of refs) {
       expect(reparsed.getElementById(ref), `dangling url(#${ref})`).not.toBeNull();
     }
@@ -528,9 +528,13 @@ describe("id and reference integrity across panes", () => {
   it("merges every pane's markers and gradients into one <defs> block", () => {
     const reparsed = parseMarkup(render(2));
     expect(reparsed.getElementsByTagName("defs")).toHaveLength(1);
-    // A shared id is defined once, never duplicated per pane.
+    // A marker id is DEFINED once per pane under its own namespace: panes can
+    // carry different family colours (compare mode has its own colour map), so a
+    // single shared id meant the first definition won and the second pane's
+    // arrowheads came out in the first pane's colour.
     const ids = idsIn(reparsed.documentElement);
-    expect(ids.filter((id) => id.startsWith("rpv-arrow-"))).toHaveLength(1);
+    expect(ids.filter((id) => id.includes("rpv-arrow-"))).toHaveLength(2);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("drops nodes outside the 'show only matches' set rather than dimming them", () => {
@@ -638,12 +642,15 @@ describe("PNG rasterization and canvas limits", () => {
     expect(DEFAULT_PNG_DPI).toBe(300);
   });
 
-  it("keeps a 1x floor when the requested DPI is under the screen reference", async () => {
+  it("honors a DPI below the screen reference instead of silently raising it", async () => {
     const { width, height } = buildDocSvg(doc);
-    const out = await renderPngBlob(doc, 7.2);
-    expect(out.scale).toBe(1);
-    expect(canvases[0].width).toBe(Math.ceil(width));
-    expect(canvases[0].height).toBe(Math.ceil(height));
+    // 72 DPI is a scale of 0.75. Clamping it up to 1 produced a 96-DPI file
+    // while the menu still said 72: the requested density was never delivered
+    // and no warning was shown either.
+    const out = await renderPngBlob(doc, 72);
+    expect(out.scale).toBeCloseTo(72 / 96, 10);
+    expect(canvases[0].width).toBe(Math.ceil(width * out.scale));
+    expect(canvases[0].height).toBe(Math.ceil(height * out.scale));
   });
 
   it("clamps an absurd DPI to the platform canvas limits and hands back the real scale", async () => {

@@ -179,8 +179,12 @@ export function detectEncodingProblem(text: string): string | null {
       return `The XML declaration says encoding="${decl[1]}" but the file was decoded as UTF-8. Non-UTF-8 files (e.g. ${decl[1]}) are not supported; re-save the file as UTF-8.`;
     }
   }
-  if (/^\uFFFD/.test(text)) {
-    return "This file could not be decoded as UTF-8 (it starts with a replacement character). Re-save it as UTF-8.";
+  // U+FFFD is what a lossy decode leaves behind, wherever in the file it sits.
+  // Checking only the FIRST character missed the common case - a mostly-ASCII
+  // file with a few Latin-1 accented bytes in a taxon name - which imported as
+  // silent mojibake.
+  if (text.includes("\uFFFD")) {
+    return "This file could not be decoded as UTF-8: it contains a replacement character, which is what an undecodable byte becomes. The affected names would show as \"�\". Re-save the file as UTF-8.";
   }
   return null;
 }

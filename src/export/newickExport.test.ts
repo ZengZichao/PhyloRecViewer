@@ -297,7 +297,7 @@ describe("edge cases in NHX value encoding", () => {
     }
   });
 
-  it("takes an incomplete transfer's donor from the parent species, then from ?", () => {
+  it("keeps an unstated transfer donor unknown instead of inventing one", () => {
     const arrival = node({
       id: "t",
       speciesId: "B",
@@ -312,9 +312,10 @@ describe("edge cases in NHX value encoding", () => {
       endEvent: { type: "speciation", speciesLocation: "A" },
     });
     arrival.parent = parent;
-    // With no speciesLocation on the transferBack event, the donor is the parent's
-    // species - the most the tree structure alone can say.
-    expect(reconToNhx(reconOf([parent]))).toMatch(/TB=A\|B/);
+    // The event names no donor. Attributing it to the parent's species defined a
+    // donor the input never had, and the re-import then showed a transfer that
+    // was not in the file; the `?` placeholder reads back as "unknown".
+    expect(reconToNhx(reconOf([parent]))).toMatch(/TB=\?\|B/);
 
     const orphan = node({
       id: "o",
@@ -327,10 +328,11 @@ describe("edge cases in NHX value encoding", () => {
     expect(reconToNhx(reconOf([orphan]))).toMatch(/TB=\?\|B/);
   });
 
-  it("writes a lone newline for an empty gene-tree list", () => {
+  it("refuses to write a document that has no gene tree", () => {
     const empty = reconOf();
     expect(empty.geneTrees).toHaveLength(0);
-    expect(reconToNhx(empty)).toBe("\n");
+    // A lone newline "saved" an empty file that could not be opened again.
+    expect(() => reconToNhx(empty)).toThrow(/no gene tree/i);
   });
 });
 
