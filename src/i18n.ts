@@ -35,6 +35,8 @@ export interface Dict {
   exportData: string;
   exportedToast: string;
   savedToast: string;
+  /** "Save session" when no tab holds a document (nothing to write). */
+  sessionNothingToSave: string;
   controlsPanel: string;
   newTabTitle: string;
   closeTabTitle: string;
@@ -568,6 +570,7 @@ const en: Dict = {
   exportData: "Data",
   exportedToast: "Exported",
   savedToast: "Saved",
+  sessionNothingToSave: "There is no document to save in this session yet.",
   controlsPanel: "Controls",
   newTabTitle: "New tab",
   closeTabTitle: "Close tab",
@@ -1029,6 +1032,7 @@ const zh: Dict = {
   exportData: "数据",
   exportedToast: "已导出",
   savedToast: "已保存",
+  sessionNothingToSave: "当前会话里还没有可保存的文档。",
   controlsPanel: "控制面板",
   newTabTitle: "新建标签页",
   closeTabTitle: "关闭标签页",

@@ -103,6 +103,9 @@ function savedTabOfDoc(title: string | null, d: DocState): SavedTab | null {
   if (!d.xml) return null;
   return {
     title,
+    // The seed, not the title, decides the node ids on restore: a renamed tab
+    // must come back with the ids its annotations and collapses were saved on.
+    idSeed: d.idSeed,
     xml: d.xml,
     sourceFiles: d.sourceFiles ?? undefined,
     nestedName: d.nestedName,
@@ -158,12 +161,17 @@ export function savedTabsOfStore(): SavedTabsSnapshot {
  */
 export function sessionDataOfStore(): SessionData | null {
   const st = useStore.getState();
-  if (!st.xml) return null;
   const savedTabs = savedTabsOfStore();
+  // "Is there anything to save" is a property of the WORKSPACE, not of the
+  // front tab: a blank active tab with a document behind it (File → New
+  // document, or the "+" button) used to make "Save session" return null and
+  // silently do nothing.
+  if (!st.xml && savedTabs.length === 0) return null;
   return {
     version: CURRENT_SESSION_VERSION,
     fileName: st.fileName,
-    xml: st.xml,
+    idSeed: st.idSeed,
+    xml: st.xml ?? "",
     // A merged document stores only the FIRST file's text in `xml`; without
     // sourceFiles the other families would be lost on re-open.
     sourceFiles: st.sourceFiles ?? undefined,
@@ -171,6 +179,7 @@ export function sessionDataOfStore(): SessionData | null {
     nestedXml: st.nestedXml,
     compareName: st.compareName,
     compareXml: st.compareXml,
+    externalSpeciesTree: st.externalSpeciesTree,
     layoutOptions: st.layoutOptions,
     renderOptions: st.renderOptions,
     themeId: st.themeId,
@@ -233,6 +242,9 @@ function lazyDocFrom(tab: SavedTab): DocState {
     // is ever shown or persisted (STYLE-GUIDE-UI 5.3). An empty string is
     // nameless too, and must never reach the parser as that tab's id seed.
     fileName: tab.title || null,
+    // The parse seed is stored separately from the title, so renaming a tab
+    // after this snapshot was written cannot renumber its nodes.
+    idSeed: tab.idSeed ?? null,
     sourceFiles: tab.sourceFiles ?? null,
     recon: null,
     error: null,
@@ -369,49 +381,76 @@ function h32(s: string): string {
 }
 const setSig = (set: { size: number } & Iterable<string>): string =>
   h32([...(set as Set<string>)].slice().sort().join(","));
-const mapSig = (m: Record<string, unknown>): string =>
-  h32(Object.keys(m).sort().map((k) => k + JSON.stringify(m[k])).join(","));
 
-/** Lightweight but content-sensitive signature of the persisted slice.
- *  Field counts and object identity are NOT enough: editing an existing
- *  annotation's text, or moving a slider, must change the signature so the
- *  snapshot is actually rewritten. */
-function workspaceSignature(st: ReturnType<typeof useStore.getState>): string {
-  const inactiveTabs = st.tabs
-    .filter((t) => t.id !== st.activeTabId)
-    .map((t) => {
-      const d = st.docs[t.id];
-      if (!d?.xml) return `${t.id}:empty`;
-      return `${t.id}:${t.title}:${h32(d.xml)}:${setSig(d.collapsed)}:${mapSig(d.annotations)}:${mapSig(d.labelOverrides)}`;
-    })
-    .join("|");
+/** Content fingerprint of ONE persisted field, whatever its shape. Field counts
+ *  and object identity are NOT enough: editing an existing annotation's text, or
+ *  moving a slider, must change the signature so the snapshot is rewritten. */
+function fieldSig(v: unknown): string {
+  if (v == null) return "-";
+  if (typeof v === "string") return h32(v);
+  if (typeof v === "number") return String(v);
+  if (typeof v === "boolean") return v ? "1" : "0";
+  if (v instanceof Set) return setSig(v as Set<string>);
+  if (Array.isArray(v)) return h32(v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join("|"));
+  if (typeof v === "object") return h32(JSON.stringify(v));
+  return String(v);
+}
+
+/** Fingerprint of ONE background tab's persisted slice. Every per-tab view
+ *  field the session writes is included: "apply to all tabs" changes a
+ *  background tab's layout/style options without touching its XML, and a
+ *  signature that only hashed byte counts used to skip that write entirely. */
+function inactiveTabSig(id: string, d: DocState | undefined): string {
+  if (!d?.xml) return `${id}:empty`;
   return [
-    h32(st.xml ?? ""),
-    st.fileName,
-    st.sourceFiles ? h32(st.sourceFiles.map((f) => f.name + f.text).join("|")) : 0,
-    h32(st.nestedXml ?? ""),
-    h32(st.compareXml ?? ""),
-    JSON.stringify(st.layoutOptions),
-    JSON.stringify(st.renderOptions),
-    st.themeId,
-    setSig(st.swapped),
-    setSig(st.nestedSwapped),
-    setSig(st.compareSwapped),
-    setSig(st.collapsed),
-    setSig(st.compareCollapsed),
-    mapSig(st.geneColors),
-    mapSig(st.compareGeneColors),
-    mapSig(st.annotations),
-    mapSig(st.labelOverrides),
-    mapSig(st.labelOverridesById),
-    st.onlyMatches ? 1 : 0,
-    st.searchQuery,
-    st.searchRegex,
-    st.confidenceMin,
-    st.confidenceMax,
-    st.familyFilter ? [...st.familyFilter].sort().join(",") : -1,
-    inactiveTabs,
-  ].join("\0");
+    id,
+    h32(d.xml),
+    fieldSig(d.sourceFiles ? d.sourceFiles.map((f) => f.name + f.text).join("|") : ""),
+    fieldSig(d.idSeed),
+    fieldSig(d.swapped),
+    fieldSig(d.nestedSwapped),
+    fieldSig(d.compareSwapped),
+    fieldSig(d.collapsed),
+    fieldSig(d.compareCollapsed),
+    fieldSig(d.geneColors),
+    fieldSig(d.compareGeneColors),
+    fieldSig(d.annotations),
+    fieldSig(d.labelOverrides),
+    fieldSig(d.labelOverridesById),
+    fieldSig(d.layoutOptions),
+    fieldSig(d.renderOptions),
+    fieldSig(d.onlyMatches),
+    fieldSig(d.searchQuery),
+    fieldSig(d.searchRegex),
+    fieldSig(d.eventFilter),
+    fieldSig(d.familyFilter),
+    String(d.confidenceMin),
+    String(d.confidenceMax),
+    h32(d.nestedXml ?? ""),
+    h32(d.compareXml ?? ""),
+  ].join(":");
+}
+
+/** Content-sensitive signature of the persisted slice.
+ *
+ *  Derived from {@link PERSIST_KEYS} - the very field list the autosave
+ *  trigger watches - so a field can never be "watched but not hashed" (the
+ *  timer fires, the signature matches, nothing is written) or "hashed but not
+ *  watched" (the change never schedules a write). */
+function workspaceSignature(st: ReturnType<typeof useStore.getState>): string {
+  const rec = st as unknown as Record<string, unknown>;
+  const parts = PERSIST_KEYS.map((k) =>
+    k === "docs" ? inactiveTabsSigOf(st) : k === "tabs" ? activeIndexOf(st) : fieldSig(rec[k]),
+  );
+  return parts.join("\0");
+}
+
+/** Signature of every INACTIVE tab document (the active one is at top level). */
+function inactiveTabsSigOf(st: ReturnType<typeof useStore.getState>): string {
+  return st.tabs
+    .filter((t) => t.id !== st.activeTabId)
+    .map((t) => `${t.title}:${inactiveTabSig(t.id, st.docs[t.id])}`)
+    .join("|");
 }
 
 /** True while this launch failed to load the stored snapshot: further writes
@@ -470,6 +509,12 @@ function reportRestoreFailure(names: string[], total: boolean): void {
 /** Serialize the active document to localStorage (best effort). */
 export function writeAutosave(): void {
   const st = useStore.getState();
+  // The user has not answered the "restore last session?" prompt yet. The
+  // workspace legitimately looks empty (and may already hold a document the
+  // user opened meanwhile), so ANY write now - including the deletion an empty
+  // workspace triggers - would destroy the very snapshot being offered.
+  // Switching window / minimising / hiding the page all reach this path.
+  if (st.pendingRestore) return;
   const tabs = savedTabsOfStore();
   // Decide "is there anything to save" from the WHOLE workspace, not just the
   // active tab: clicking "+ new tab" blanks the active document but moves the
@@ -493,12 +538,14 @@ export function writeAutosave(): void {
   const data: SessionData = {
     version: CURRENT_SESSION_VERSION,
     fileName: st.fileName,
+    idSeed: st.idSeed,
     xml: st.xml ?? "",
     sourceFiles: st.sourceFiles ?? undefined,
     nestedName: st.nestedName,
     nestedXml: st.nestedXml,
     compareName: st.compareName,
     compareXml: st.compareXml,
+    externalSpeciesTree: st.externalSpeciesTree,
     // layout/render options come from viewSliceOf(st) below.
     themeId: st.themeId,
     ...viewSliceOf(st),
@@ -554,6 +601,10 @@ export function writeAutosave(): void {
  */
 export function restoreSessionData(data: SessionData): void {
   const st = useStore.getState();
+  // The species tree a leaf-only NHX document was opened against has to be in
+  // place BEFORE the document is parsed: without it the parse fails and the
+  // restored workspace shows the error panel instead of the drawing.
+  st.setExternalSpeciesTree(data.externalSpeciesTree ?? null);
   // Restore a merged document from sourceFiles, or a single-file document.
   // An empty top-level xml means the workspace was saved with a blank active
   // tab but other tabs present - restore only those tabs.
@@ -563,9 +614,10 @@ export function restoreSessionData(data: SessionData): void {
     } else {
       // A session without a file name restores an unnamed document: the pane
       // header then shows the localized pane label, never an internal field
-      // name (GLOSSARY-UI rule 1). The id namespace seed is a separate value,
-      // derived inside loadXml (PARSE_SEEDS), so node ids survive the restore.
-      st.loadXml(data.xml, data.fileName ?? null);
+      // name (GLOSSARY-UI rule 1). The id seed is a SEPARATE value (v3): it is
+      // what the node ids were hashed from when the session was saved, so a
+      // tab renamed since then keeps its annotations and collapses attached.
+      st.loadXml(data.xml, data.fileName ?? null, data.idSeed ?? undefined);
     }
   }
   // Same split for the two optional layers: null here means "no displayed
@@ -665,14 +717,21 @@ let timer: number | null = null;
 let lastSignature = "";
 
 /** Fields whose change should trigger an autosave.  Everything else (toast,
- *  loading, rendering, locate, etc.) is transient and should not. */
+ *  loading, rendering, locate, etc.) is transient and should not.
+ *
+ *  This list is the SINGLE source of truth for "what a snapshot holds": the
+ *  change trigger below watches it, and `workspaceSignature` hashes exactly it,
+ *  so a persisted field can neither be watched without being hashed (the timer
+ *  fires, the signature matches, nothing is written) nor hashed without being
+ *  watched. Every field `sessionDataOfStore` writes must appear here. */
 const PERSIST_KEYS = [
-  "xml", "fileName", "sourceFiles", "nestedXml", "compareXml",
-  "nestedName", "compareName",
+  "xml", "fileName", "idSeed", "sourceFiles", "nestedXml", "compareXml",
+  "nestedName", "compareName", "externalSpeciesTree",
   "layoutOptions", "renderOptions", "themeId",
-  "swapped", "nestedSwapped", "collapsed", "geneColors",
-  "annotations", "labelOverrides",
-  "searchQuery", "searchRegex", "eventFilter", "familyFilter",
+  "swapped", "nestedSwapped", "compareSwapped", "collapsed", "compareCollapsed",
+  "geneColors", "compareGeneColors",
+  "annotations", "labelOverrides", "labelOverridesById",
+  "onlyMatches", "searchQuery", "searchRegex", "eventFilter", "familyFilter",
   "confidenceMin", "confidenceMax",
   "tabs", "activeTabId", "docs",
 ] as const;

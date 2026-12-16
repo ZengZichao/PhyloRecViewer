@@ -68,15 +68,18 @@ const markToAbsent = (v: string | undefined): string | undefined =>
   v === "?" ? undefined : v;
 
 /** Strip the wrapping quotes some NHX writers put around a value (`S="E. coli"`),
- *  and undo the doubled-quote / backslash escapes they use inside. */
+ *  and undo the escapes used inside: the backslash escapes `export/newickExport.ts`
+ *  writes (`\\`, `\"`, `\'`, reversed in ONE left-to-right pass so `\\"` reads back
+ *  as backslash + quote rather than a bare quote), plus the doubled quote
+ *  (`''`) some third-party writers use. A lone backslash that escapes nothing
+ *  stays as it is. */
 const unquote = (v: string): string => {
   const t = v.trim();
   if (
     t.length >= 2 &&
     ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'")))
   ) {
-    const inner = t.slice(1, -1);
-    return inner.replace(/\\"/g, '"').replace(/''/g, "'").replace(/\\'/g, "'");
+    return t.slice(1, -1).replace(/''|\\([\\"'])/g, (_m, ch: string | undefined) => ch ?? "'");
   }
   return t;
 };
@@ -324,12 +327,21 @@ export function parseNhxReconciliation(
   let sawDOrOther = false;
   let sawLossOrTransfer = false;
   const ignoredKeys = new Set<string>();
+  /** Key PRESENCE, not its value: `D=N` is an event marker too. Reading only
+   *  `D=Y` reported a fully annotated speciation-only file (exactly what this
+   *  app writes for such a reconciliation) as carrying no event markers. */
+  const hasKey = (o: Record<string, string>, k: string): boolean =>
+    Object.prototype.hasOwnProperty.call(o, k);
   const walkTags = (nd: NewickNode): void => {
     const t = nd.nhx;
     if (
-      flag(t.D) || flag(t.L) || flag(t.BO) || flag(t.BC) || arrivalTags(nd).length > 0
+      hasKey(t, "D") || hasKey(t, "L") || hasKey(t, "BO") || hasKey(t, "BC") ||
+      arrivalTags(nd).length > 0
     ) sawDOrOther = true;
-    if (flag(t.L) || flag(t.BO) || flag(t.BC) || arrivalTags(nd).length > 0) sawLossOrTransfer = true;
+    if (
+      hasKey(t, "L") || hasKey(t, "BO") || hasKey(t, "BC") ||
+      arrivalTags(nd).length > 0
+    ) sawLossOrTransfer = true;
     for (const k of Object.keys(t)) {
       if (!INTERPRETED_NHX_KEYS.has(k) && !isArrivalTag(k)) ignoredKeys.add(k);
     }

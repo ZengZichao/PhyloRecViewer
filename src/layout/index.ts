@@ -6,6 +6,7 @@ import {
   type LayoutResult,
 } from "./options";
 import { createPositions, gnPos, spPos } from "./positions";
+import { labelBottomSpace, labelSideSpace, type LabelExtents } from "./labels";
 import { computeSpeciesX, computeSpeciesY, hasUsableSpeciesLengths, rootStubLen } from "./species";
 import { computeTransfers } from "../model/transfers";
 
@@ -43,6 +44,7 @@ export function layout(
   swapped?: Set<string>,
   collapsed: Set<string> = new Set(),
   curved = true,
+  labels?: LabelExtents | null,
 ): LayoutResult {
   const opts: LayoutOptions = { ...defaultLayoutOptions, ...options };
   const { species } = recon;
@@ -143,7 +145,14 @@ export function layout(
     maxY = 0;
   }
 
-  // Room at the bottom for leaf labels (species + gene tips are rotated 45deg).
+  // Room at the bottom (and at the sides) for the tip labels.
+  //
+  // When the caller knows how the renderer draws labels - font size, rotation,
+  // extra offset, user renames - it passes those extents and the reservation is
+  // computed from them (layout/labels.ts, the same geometry the renderer uses
+  // for its tier spacing). Without extents (the CLI, tests, any caller that
+  // lays out without a renderer) the original character-count calibration is
+  // kept, which is exactly right for the default 12 px rotated labels.
   let maxNameLen = 0;
   for (const s of species.nodes) {
     if (s.children.length === 0) maxNameLen = Math.max(maxNameLen, s.name.length);
@@ -168,13 +177,20 @@ export function layout(
   // Only the name-length term scales: at the default 12 px this reduces to the
   // original `200 + maxNameLen * 6`, and a larger print label grows the
   // per-character allowance instead of the fixed tier offset too.
-  const labelSpace = Math.min(
-    200 + maxNameLen * 6 * labelScale * 1.6,
-    Math.max(180, 200 + maxNameLen * 6 * labelScale),
-  );
+  const labelSpace = labels
+    ? labelBottomSpace(labels)
+    : Math.min(
+        200 + maxNameLen * 6 * labelScale * 1.6,
+        Math.max(180, 200 + maxNameLen * 6 * labelScale),
+      );
+  // A horizontal label reaches SIDEWAYS, and the canvas used to be exactly as
+  // wide as the tree: rotating labels to 0° pushed their right half off the
+  // page. Reserve the label's own reach on both sides (symmetric, because the
+  // widest name need not be on the outermost tip).
+  const labelSide = labels ? labelSideSpace(labels) : 0;
 
   // Shift all coordinates so content starts at (margin, margin).
-  const dx = opts.margin - minX;
+  const dx = opts.margin + labelSide - minX;
   const dy = opts.margin - minY;
   for (const s of species.nodes) {
     const p = spPos(pos, s.id);
@@ -189,7 +205,7 @@ export function layout(
     }
   }
 
-  const width = maxX - minX + opts.margin * 2;
+  const width = maxX - minX + opts.margin * 2 + labelSide * 2;
   const height = maxY - minY + opts.margin * 2 + labelSpace;
 
   return {

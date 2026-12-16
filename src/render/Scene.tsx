@@ -22,6 +22,8 @@ import {
   type Pt,
 } from "./geometry";
 import { type DetailLevel, type LabelStyle, type RenderOptions } from "./options";
+import { geneLabelText, labelExtentsFor, speciesLabelText } from "./labelExtents";
+import { speciesLabelDy as speciesLabelDyOf } from "../layout/labels";
 import { countLabel, formatConfidence, useT, type Dict } from "../i18n";
 import { geneColor, type Theme } from "./theme";
 
@@ -178,19 +180,6 @@ function lerpHex(a: string, b: string, t: number): string {
   const pb = hexToRgb(b);
   const c = (i: number) => Math.round(pa[i] + (pb[i] - pa[i]) * t);
   return `rgb(${c(0)},${c(1)},${c(2)})`;
-}
-
-/** Longest extant gene-tip label across all trees (for tier spacing). */
-function maxGeneLeafLen(result: LayoutResult): number {
-  let m = 0;
-  for (const t of result.reconciliation.geneTrees) {
-    for (const g of t.nodes) {
-      if (g.endEvent.type === "leaf") {
-        m = Math.max(m, (g.endEvent.geneName || g.name).length);
-      }
-    }
-  }
-  return m;
 }
 
 /**
@@ -360,9 +349,11 @@ const SceneContent = memo(function SceneContent({
   const proj = makeProjector(options.orientation, width, height);
   const showLabels = detail !== "low";
   // Species names sit on a lower tier only when gene-tip labels are also shown;
-  // otherwise they hug the tips.
-  const speciesLabelDy =
-    14 + (options.showGeneLabels ? Math.min(180, maxGeneLeafLen(result) * 5.2) : 0);
+  // otherwise they hug the tips. The tier spacing comes from the SAME geometry
+  // the layout reserves room with (layout/labels.ts), so a larger font, a
+  // rotated label or a horizontal label can no longer overlap or be clipped.
+  const extents = labelExtentsFor(recon, options, labelOverrides, labelOverridesById);
+  const speciesLabelDy = speciesLabelDyOf(extents);
 
   return (
     <>
@@ -571,7 +562,11 @@ function renderSpeciesLabels(
   return leaves.map((n) => {
     const sp = spPos(pos, n.id);
     const p = pj(proj, { x: sp.x, y: sp.y + dy + st.offset });
-    const displayName = labelOverrides?.[n.name] ?? n.name;
+    // An UNNAMED clade has no taxon name to draw: its `name` is the parser's
+    // internal placeholder key, and showing that made an implementation detail
+    // look like data. GLOSSARY row 36: the empty mark is identical in both
+    // locales ("—"), so it is not a translatable string.
+    const displayName = speciesLabelText(n, labelOverrides);
     return (
       <text
         key={`spl-${n.id}`}
@@ -617,7 +612,7 @@ function renderSpeciesCladeLabels(
     .map((n) => {
       const sp = spPos(pos, n.id);
       const p = pj(proj, { x: sp.x, y: sp.y });
-      const base = labelOverrides?.[n.name] ?? n.name;
+      const base = n.synthetic ? "" : speciesLabelText(n, labelOverrides);
       const support = options.showSupport && n.support ? ` (${n.support.value})` : "";
       if (!base) return null;
       return (
@@ -1104,39 +1099,19 @@ function renderGeneLabels(
     const isCollapsed = collapsed.has(g.id);
     const isLeaf = g.endEvent.type === "leaf";
     // The override key: the original label text (without collapsed suffix).
-    const overrideKey = isLeaf
-      ? (g.endEvent.geneName || g.name)
-      : g.name;
-    // Rename resolution: a NODE-ID rename (renaming ONE of several same-named
-    // labels) wins over the text-keyed override.
-    const idOverride = labelOverridesById?.[g.id];
-    // Apply user override to the base label.
-    let displayName: string;
-    if (isCollapsed) {
-      // An unnamed collapsed clade is still a clade, so the drawn text names it
-      // with the dictionary's collapsed-clade word: the bare ` (2)` it used to
-      // produce - and the `undefined` the glyph tooltip spelled out for the same
-      // node - both restated a deleted dictionary key (`cladeFallback`, whose
-      // value broke GLOSSARY row 16) as a label. STYLE §5.1: the wording comes
-      // from the dictionary, which is also why `t` is passed in at the call site.
-      const base = overrideKey ? (idOverride ?? labelOverrides?.[overrideKey] ?? overrideKey) : (t?.collapsedClade ?? "");
-      displayName = `${base} ${leafCount(g)}`;
-    } else {
-      displayName = overrideKey ? (idOverride ?? labelOverrides?.[overrideKey] ?? overrideKey) : "";
-    }
+    const overrideKey = isLeaf ? (g.endEvent.geneName || g.name) : g.name;
+    // ONE builder for the drawn string, shared with the layout's reservation
+    // (render/labelExtents.ts): renames, truncation and the collapsed suffix
+    // must be the same text in both, or the reserved band is sized for a string
+    // nobody draws.
+    const displayName = geneLabelText(
+      g,
+      options,
+      labelOverrides,
+      labelOverridesById,
+      isCollapsed ? { count: leafCount(g), fallback: t?.collapsedClade ?? "" } : undefined,
+    );
     if (!displayName) return;
-    // Long taxon / gene identifiers - environmental sample names routinely run
-    // to hundreds of characters - are truncated to LABEL_MAX: at full length
-    // they overflow the label tier the layout reserves and collide with
-    // neighbouring labels. The glyph's own tooltip and aria-label carry the
-    // whole string, so nothing is lost to a hover or a screen reader.
-    const LABEL_MAX = 48;
-    // "Full labels" trades tidiness for completeness: publication exports of
-    // long accessions used to lose everything past 48 characters with no
-    // in-figure way to recover it.
-    if (!options.fullLabels && displayName.length > LABEL_MAX) {
-      displayName = displayName.slice(0, LABEL_MAX - 1) + "\u2026";
-    }
     // A collapsed clade's label sits exactly on top of its wedge, and an
     // interactive <text> there swallows the click meant for the marker (the
     // wedge's own hit circle is underneath). The label is a caption for the
@@ -1261,15 +1236,23 @@ function renderAnnotations(
 ) {
   const out: JSX.Element[] = [];
   const r = symbolSize + 3;
+  /** Line height of the note text, in px (fontSize 11 x 1.25). */
+  const LINE_H = 14;
   for (const [id, note] of Object.entries(annotations)) {
     const gp = pos.gene.get(id);
     if (!gp || hidden.has(id)) continue;
     if (hideOutside && !hideOutside.has(id)) continue;
     const p = pj(proj, { x: gp.x, y: gp.y });
+    // The editor accepts line breaks, and SVG's default whitespace handling
+    // collapses them into single spaces: a three-line note was drawn as one run
+    // of text. Every line becomes its own <tspan>, vertically centred on the
+    // node so the block still points at the glyph.
+    const lines = note.text ? note.text.split(/\r?\n/) : [];
+    const firstDy = -((lines.length - 1) * LINE_H) / 2;
     out.push(
       <g key={`anno-${id}`}>
         <circle cx={p.x} cy={p.y} r={r} fill="none" stroke={note.color} strokeWidth={2} />
-        {note.text && (
+        {lines.length > 0 && (
           <text
             x={p.x + r + 3}
             y={p.y}
@@ -1278,7 +1261,11 @@ function renderAnnotations(
             fill={note.color}
             dominantBaseline="central"
           >
-            {note.text}
+            {lines.map((line, i) => (
+              <tspan key={i} x={p.x + r + 3} dy={i === 0 ? firstDy : LINE_H}>
+                {line}
+              </tspan>
+            ))}
           </text>
         )}
       </g>,

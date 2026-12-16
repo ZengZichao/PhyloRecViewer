@@ -5,10 +5,13 @@ import type { ThemePref } from "./render/theme";
 /**
  * Session schema version this build writes; bump when the stored shape changes.
  * v2 adds the compare-pane view state (mirror/collapse/colors), the by-node
- * label renames, `onlyMatches`, and per-tab layout/render options. v1 files
- * still load: every v2 field is optional and defaults sanely.
+ * label renames, `onlyMatches`, and per-tab layout/render options. v3 records
+ * the parse-time id seed of every tab and the externally provided species tree,
+ * so a renamed tab keeps its node ids and a leaf-only NHX document can still be
+ * parsed after a restore. Older files still load: every v2/v3 field is optional
+ * and defaults sanely.
  */
-export const CURRENT_SESSION_VERSION = 2;
+export const CURRENT_SESSION_VERSION = 3;
 
 /**
  * Parse-time namespace seeds for a document that has no name. Node ids hash
@@ -35,6 +38,19 @@ export const PARSE_SEEDS = {
 
 /** A session field that holds a document / layer / tab name. */
 export type NameField = keyof typeof PARSE_SEEDS;
+
+/** Read a stored namespace seed. Unlike a NAME it is never "no name": it is an
+ *  opaque string the ids were hashed from, so it is kept verbatim (an older
+ *  build could legitimately have hashed a placeholder word). */
+function readSeed(v: unknown): string | null {
+  return typeof v === "string" && v !== "" ? v : null;
+}
+
+function sanitizeExternalSpeciesTree(v: unknown): { name: string; text: string } | null {
+  const r = asRecord(v);
+  if (!r || typeof r.text !== "string" || r.text.trim() === "") return null;
+  return { name: typeof r.name === "string" ? r.name : "", text: r.text };
+}
 
 /** Seeds an earlier build hashed per role before `title` and `fileName` were
  *  unified (it used `"tab"` for a nameless tab title). Read back as no name like
@@ -74,6 +90,10 @@ function readName(field: NameField, value: unknown): string | null {
 export interface SessionData {
   version: number;
   fileName: string | null;
+  /** The parse-time namespace seed the document's node ids were hashed from
+   *  (v3). Absent in older files: then the name field is the seed, exactly as
+   *  those builds derived it. */
+  idSeed?: string | null;
   xml: string;
   /** For a document built by merging several files, the full source list, so the
    *  merged result can be rebuilt on restore.
@@ -84,6 +104,10 @@ export interface SessionData {
   /** Alternative reconciliation of the same family, for compare mode. */
   compareName?: string | null;
   compareXml?: string | null;
+  /** Separately provided species tree (Newick) the document was opened against
+   *  (v3): without it a NHX gene tree whose internal nodes carry no S= cannot
+   *  be parsed again after a restore. */
+  externalSpeciesTree?: { name: string; text: string } | null;
   layoutOptions: LayoutOptions;
   renderOptions: RenderOptions;
   themeId: ThemePref;
@@ -127,6 +151,9 @@ export interface SessionData {
 /** One inactive document tab inside a saved session. */
 export interface SavedTab {
   title: string | null;
+  /** Namespace seed the tab's node ids were hashed from (v3); absent = use the
+   *  title, which is what builds before seeds were recorded did. */
+  idSeed?: string | null;
   xml: string;
   /** Source files of a merged-document tab. */
   sourceFiles?: { name: string; text: string }[] | null;
@@ -354,6 +381,7 @@ function sanitizeSavedTab(v: unknown): SavedTab | null {
   if (!r || typeof r.xml !== "string") return null;
   return {
     title: readName("title", r.title),
+    idSeed: readSeed(r.idSeed),
     xml: r.xml,
     sourceFiles: sanitizeSourceFiles(r.sourceFiles),
     nestedName: readName("nestedName", r.nestedName),
@@ -431,12 +459,14 @@ export function parseSession(text: string): SessionData {
   return {
     version: CURRENT_SESSION_VERSION,
     fileName: readName("fileName", obj.fileName),
+    idSeed: readSeed(obj.idSeed),
     xml: obj.xml,
     sourceFiles: sanitizeSourceFiles(obj.sourceFiles),
     nestedName: readName("nestedName", obj.nestedName),
     nestedXml: typeof obj.nestedXml === "string" ? obj.nestedXml : null,
     compareName: readName("compareName", obj.compareName),
     compareXml: typeof obj.compareXml === "string" ? obj.compareXml : null,
+    externalSpeciesTree: sanitizeExternalSpeciesTree(obj.externalSpeciesTree),
     layoutOptions: sanitizeLayoutOptions(obj.layoutOptions),
     renderOptions: sanitizeRenderOptions(obj.renderOptions),
     themeId: obj.themeId === "dark" ? "dark" : obj.themeId === "system" ? "system" : "light",

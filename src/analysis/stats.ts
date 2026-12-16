@@ -261,7 +261,9 @@ function csvCell(v: string | number): string {
   let s = String(v);
   // Neutralize CSV formula / DDE injection: a cell beginning with a formula
   // trigger is prefixed with a single quote so spreadsheets treat it as text.
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  // NUMBERS are exempt: `-2` is a measurement, not a formula, and quoting it
+  // made pandas/R read every negative branch length or time slice as text.
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

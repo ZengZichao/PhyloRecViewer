@@ -32,6 +32,7 @@ import { jsPDF } from "jspdf";
 import type { LayoutResult } from "../layout";
 import { Scene } from "../render/Scene";
 import type { RenderOptions } from "../render/options";
+import { estimateTextWidth } from "../render/textMetrics";
 import type { EventType } from "../model/types";
 import { makeProjector } from "../render/geometry";
 import type { Theme } from "../render/theme";
@@ -106,21 +107,23 @@ export const DEFAULT_PNG_DPI = 300;
 /** Screen reference DPI: one CSS pixel is one ninety-sixth of an inch. */
 const SCREEN_DPI = 96;
 
-/** Turn a DPI request into the rasterization scale factor to apply. */
+/** Turn a DPI request into the rasterization scale factor to apply.
+ *
+ *  96 CSS px per inch is the screen reference, so 72 DPI is a scale of 0.75.
+ *  The old floor of 1 silently turned every request below 96 into 96 and the
+ *  file then carried a density nobody asked for. */
 function dpiToScale(dpi: number): number {
-  return Math.max(1, dpi / SCREEN_DPI);
+  return Math.max(0.05, dpi / SCREEN_DPI);
 }
 
-/** Approximate text width in px, telling wide CJK glyphs from latin ones. */
-function estimateTextWidth(s: string, fontSize: number): number {
-  let w = 0;
-  for (const ch of s) {
-    const code = ch.codePointAt(0) ?? 0;
-    const wide = code >= 0x2e80 && code <= 0xff60; // the CJK / full-width ranges
-    w += fontSize * (wide ? 1 : 0.6);
-  }
-  return w;
+/** The background an export really has: the theme's own, or the explicit
+ *  white / transparent choice. `undefined` = the caller said nothing. */
+function exportBackground(doc: ExportDoc): string | null {
+  return doc.background === undefined ? doc.theme.background : doc.background;
 }
+
+/** Approximate text width in px (see render/textMetrics): the legend and canvas
+ *  maths below and the layout's label reservation share this estimate. */
 
 function mk(
   doc: Document,
@@ -136,6 +139,38 @@ interface LegendInput {
   theme: Theme;
   legend: ExportLegendConfig;
   eventLabels?: Record<EventType, string>;
+}
+
+/** Geometry of the legend panel, computed WITHOUT building any DOM so callers
+ *  that only need the size (the export canvas estimate in the menu) stay in
+ *  step with the real one drawn by {@link buildLegendGroup}. */
+function legendMetrics(
+  legend: ExportLegendConfig,
+  eventLabels?: Record<EventType, string>,
+): { width: number; height: number } {
+  const dict = currentDict();
+  const strings: LegendStrings = { t: dict, events: eventLabels ?? dict.event };
+  const rows = exportLegendRowDefs(strings);
+  const LP = 12;
+  const ROW = 20;
+  const ICON_W = 16;
+  const TGAP = 8;
+  const itemTextW = Math.max(
+    0,
+    ...rows.map((r) => estimateTextWidth(r.label, 12)),
+    ...legend.families.map((f) => estimateTextWidth(f.name, 12)),
+  );
+  const titleW = Math.max(
+    estimateTextWidth(legend.eventsTitle, 11),
+    estimateTextWidth(legend.familiesTitle, 11),
+  );
+  const contentW = Math.max(ICON_W + TGAP + itemTextW, titleW);
+  const width = Math.ceil(contentW + LP * 2);
+  // LP + title + rows + gap + title + family rows, then the bottom padding.
+  const cy =
+    LP + 18 + rows.length * ROW + 8 + 18 + legend.families.length * ROW;
+  const height = Math.ceil(cy + LP - 8);
+  return { width, height };
 }
 
 /**
@@ -185,16 +220,9 @@ function buildLegendGroup(
     color: f.color,
   }));
 
-  const itemTextW = [...items, ...fams].reduce(
-    (m, it) => Math.max(m, estimateTextWidth(it.label, 12)),
-    0,
-  );
-  const titleW = Math.max(
-    estimateTextWidth(legend.eventsTitle, 11),
-    estimateTextWidth(legend.familiesTitle, 11),
-  );
-  const contentW = Math.max(ICON_W + TGAP + itemTextW, titleW);
-  const width = Math.ceil(contentW + LP * 2);
+  // Panel size comes from the shared measurement, so the canvas estimate the
+  // export menu shows can never disagree with the panel actually drawn here.
+  const { width } = legendMetrics(legend, input.eventLabels);
 
   const g = doc.createElementNS(SVG_NS, "g") as SVGGElement;
   // A class of its own, so the exported key is addressable: the figure can be
@@ -238,7 +266,7 @@ function buildLegendGroup(
   cy += 8;
   addTitle(legend.familiesTitle);
   for (const it of fams) addRow(it);
-  const height = Math.ceil(cy + LP - 8);
+  const height = legendMetrics(legend, input.eventLabels).height;
 
   const panel = mk(doc, "rect", {
     x: 0,
@@ -320,10 +348,19 @@ function iconEl(
 
 /** Render one pane's Scene into a standalone `<svg>` string, in its own coordinates. */
 function renderPaneMarkup(doc: ExportDoc, pane: ExportPane): string {
+  // The pane must be drawn ON the background the export will really have.
+  // Scene paints label halos and hollow glyph centres with `theme.background`,
+  // so a "white background" export used to surround every label with a dark
+  // glow, and a "transparent" export kept opaque dark pane rectangles. The
+  // theme passed in is the same theme with its background swapped for the
+  // chosen one; the pane rectangle itself is only drawn for the theme/default
+  // background (white is already the whole canvas).
+  const bg = exportBackground(doc);
+  const theme: Theme = { ...doc.theme, background: bg ?? "transparent" };
   return renderToStaticMarkup(
     createElement(Scene, {
       result: pane.result,
-      theme: doc.theme,
+      theme,
       options: pane.options,
       geneColors: pane.geneColors,
       annotations: pane.annotations,
@@ -342,9 +379,89 @@ function renderPaneMarkup(doc: ExportDoc, pane: ExportPane): string {
       dict: currentDict(),
       interactive: false,
       detail: "full",
-      showBackground: true,
+      // A white page is one white rectangle: no per-pane slab is needed, and a
+      // transparent export must not paint one at all.
+      showBackground: bg === doc.theme.background,
     }),
   );
+}
+
+/**
+ * Namespace every id inside one pane (and every `url(#…)` / `#…` reference to
+ * it). Panes share one `<defs>` in the flattened document, and two panes with
+ * different family colours otherwise defined the same marker id twice: only the
+ * first definition survived, so the second pane's transfer arrowheads came out
+ * in the first pane's colour.
+ */
+function prefixPaneIds(root: Element, prefix: string): void {
+  const ids = new Map<string, string>();
+  for (const el of Array.from(root.querySelectorAll("[id]"))) {
+    const id = el.getAttribute("id");
+    if (!id) continue;
+    ids.set(id, prefix + id);
+    el.setAttribute("id", prefix + id);
+  }
+  if (ids.size === 0) return;
+  const rewrite = (value: string): string => {
+    let out = value.replace(/url\(#([^)]+)\)/g, (m, id: string) =>
+      ids.has(id) ? `url(#${ids.get(id)})` : m,
+    );
+    if (out.startsWith("#") && ids.has(out.slice(1))) out = `#${ids.get(out.slice(1))}`;
+    return out;
+  };
+  for (const el of Array.from(root.querySelectorAll("*"))) {
+    for (const attr of Array.from(el.attributes)) {
+      if (!attr.value.includes("#")) continue;
+      const next = rewrite(attr.value);
+      if (next !== attr.value) el.setAttribute(attr.name, next);
+    }
+  }
+}
+
+/**
+ * Canvas size of the composed document, WITHOUT rendering any pane.
+ *
+ * The export menu shows the pixel size a PNG will have and the DPI that can be
+ * reached; computing that from the first pane alone (and ignoring every legend
+ * and title) under-reported the canvas, so the menu promised a size the export
+ * never had. This walks the same arrangement {@link buildDocSvg} does and is
+ * pinned against it by a test.
+ */
+export function estimateDocSize(doc: ExportDoc): { width: number; height: number } {
+  const multi = doc.panes.length > 1;
+  const perPaneLegend = doc.panes.some((p) => p.legend);
+  let sharedLegendW = 0;
+  let sharedLegendH = 0;
+  if (doc.legend && !perPaneLegend) {
+    const m = legendMetrics(doc.legend, doc.eventLabels);
+    sharedLegendW = m.width;
+    sharedLegendH = m.height;
+  }
+  const sharedLegendPad = sharedLegendW ? sharedLegendW + LEGEND_GAP : 0;
+  let cy = PAD;
+  let maxRowEnd = 0;
+  let paneLegendBottom = 0;
+  for (const pane of doc.panes) {
+    const proj = makeProjector(pane.options.orientation, pane.result.width, pane.result.height);
+    const titleH = multi ? TITLE_H : 0;
+    const rowX = PAD + sharedLegendPad;
+    if (multi && pane.title) maxRowEnd = Math.max(maxRowEnd, rowX + estimateTextWidth(pane.title, 14));
+    let legendW = 0;
+    let legendH = 0;
+    if (perPaneLegend && pane.legend) {
+      const m = legendMetrics(pane.legend, doc.eventLabels);
+      legendW = m.width + LEGEND_GAP;
+      legendH = m.height;
+      paneLegendBottom = Math.max(paneLegendBottom, cy + titleH + legendH);
+    }
+    maxRowEnd = Math.max(maxRowEnd, rowX + legendW + proj.width);
+    cy += titleH + Math.max(proj.height, legendH) + PANE_GAP;
+  }
+  const contentBottom = Math.max(cy - PANE_GAP, PAD + sharedLegendH, paneLegendBottom);
+  return {
+    width: Math.max(1, Math.ceil(maxRowEnd + PAD)),
+    height: Math.max(1, Math.ceil(contentBottom + PAD)),
+  };
 }
 
 /**
@@ -388,13 +505,16 @@ export function buildDocSvg(doc: ExportDoc): { svg: string; width: number; heigh
   const paneEls: Element[] = [];
   let cy = PAD;
   let maxRowEnd = 0;
-  for (const pane of doc.panes) {
+  /** Lowest pixel of any per-pane legend: part of the canvas, like the panes. */
+  let paneLegendBottom = 0;
+  for (const [paneIndex, pane] of doc.panes.entries()) {
     const proj = makeProjector(pane.options.orientation, pane.result.width, pane.result.height);
     const pw = proj.width;
     const ph = proj.height;
     const titleH = multi ? TITLE_H : 0;
     let rowX = PAD + sharedLegendPad;
     if (multi && pane.title) {
+      const titleW = estimateTextWidth(pane.title, 14);
       const t = mk(xdoc, "text", {
         x: rowX,
         y: cy + 15,
@@ -404,7 +524,11 @@ export function buildDocSvg(doc: ExportDoc): { svg: string; width: number; heigh
       });
       t.textContent = pane.title;
       paneEls.push(t);
+      // A long file name is drawn in full: the canvas has to be wide enough for
+      // it, or the title the reader needs to tell the panes apart is cut off.
+      maxRowEnd = Math.max(maxRowEnd, rowX + titleW);
     }
+    let legendH = 0;
     if (perPaneLegend && pane.legend) {
       const built = buildLegendGroup(xdoc, {
         theme: doc.theme,
@@ -414,13 +538,19 @@ export function buildDocSvg(doc: ExportDoc): { svg: string; width: number; heigh
       built.group.setAttribute("transform", `translate(${rowX}, ${cy + titleH})`);
       paneEls.push(built.group);
       rowX += built.width + LEGEND_GAP;
+      legendH = built.height;
+      // The legend is as tall as it is, whatever the drawing beside it: without
+      // this the canvas ended at the pane bottom and a document with many
+      // families lost the bottom of its key.
+      paneLegendBottom = Math.max(paneLegendBottom, cy + titleH + legendH);
     }
     const parsed = new DOMParser().parseFromString(renderPaneMarkup(doc, pane), "image/svg+xml");
     const paneSvg = parsed.documentElement;
+    // Two panes may draw the same def ids with different colours (compare mode
+    // has its own colour map), so each pane's ids are namespaced before the
+    // definitions are merged into the shared <defs>.
+    if (multi) prefixPaneIds(paneSvg, `p${paneIndex}-`);
     // Merge this pane's <defs> (markers, gradients) into the shared defs, once.
-    // All panes of an export share one theme, so the first definition of an id is
-    // the right one for every pane; should per-pane themes/colors ever exist,
-    // these ids must be namespaced per pane to stop cross-pane bleed.
     const pd = paneSvg.querySelector("defs");
     if (pd) {
       for (const c of Array.from(pd.children)) {
@@ -437,12 +567,14 @@ export function buildDocSvg(doc: ExportDoc): { svg: string; width: number; heigh
       g.appendChild(xdoc.importNode(c, true)); // the pane's background rect and content group
     }
     paneEls.push(g);
-    cy += titleH + ph + PANE_GAP;
+    // A pane occupies the taller of its drawing and its legend; otherwise the
+    // next pane's title and legend were drawn on top of the previous key.
+    cy += titleH + Math.max(ph, legendH) + PANE_GAP;
     maxRowEnd = Math.max(maxRowEnd, rowX + pw);
   }
   const panesBottom = cy - PANE_GAP;
   const sharedLegendBottom = PAD + sharedLegendH;
-  const contentBottom = Math.max(panesBottom, sharedLegendBottom);
+  const contentBottom = Math.max(panesBottom, sharedLegendBottom, paneLegendBottom);
   const width = Math.max(1, Math.ceil(maxRowEnd + PAD));
   const height = Math.max(1, Math.ceil(contentBottom + PAD));
 
@@ -532,7 +664,7 @@ async function rasterize(
   svg: string,
   width: number,
   height: number,
-  bg: string,
+  bg: string | null,
   scale: number,
 ): Promise<{ canvas: HTMLCanvasElement; scale: number }> {
   const img = await loadImage(svgToDataUri(svg));
@@ -550,8 +682,12 @@ async function rasterize(
   canvas.height = Math.max(1, Math.ceil(height * s));
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("The browser could not create the image canvas needed for PNG export.");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // A null background means the user asked for transparency: leave the canvas
+  // untouched instead of painting the theme colour over it.
+  if (bg) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   return { canvas, scale: s };
 }
@@ -603,7 +739,13 @@ export async function renderPngBlob(
   dpi = DEFAULT_PNG_DPI,
 ): Promise<{ blob: Blob; scale: number }> {
   const { svg, width, height } = buildDocSvg(doc);
-  const { canvas, scale } = await rasterize(svg, width, height, doc.background ?? doc.theme.background, dpiToScale(dpi));
+  const { canvas, scale } = await rasterize(
+    svg,
+    width,
+    height,
+    exportBackground(doc),
+    dpiToScale(dpi),
+  );
   const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
   if (!blob) throw new Error("Could not encode the PNG file.");
   // Stamp the real density into the file (canvas-limit clamping may have
@@ -733,7 +875,14 @@ export async function renderPdfBlob(doc: ExportDoc): Promise<PdfResult> {
     }
   }
   // A robust high-DPI raster PDF is the answer when the vector path is not available.
-  const { blob, scale } = await rasterPdfBlob(svg, width, height, doc.theme.background);
+  // A PDF page cannot be transparent, so a "transparent" choice rasterizes onto
+  // the page's own white; every other choice is honoured.
+  const { blob, scale } = await rasterPdfBlob(
+    svg,
+    width,
+    height,
+    exportBackground(doc) ?? "#ffffff",
+  );
   return { blob, rasterized: true, scale };
 }
 
@@ -761,7 +910,9 @@ export function sceneToInteractiveHtml(
 ): string {
   const { svg, width, height } = buildDocSvg(doc);
   const inlineSvg = svg.replace(/^<\?xml[^>]*\?>\s*/, "");
-  const bg = doc.theme.background;
+  // `transparent` is a valid CSS background: the exported page shows whatever it
+  // is embedded in, matching the PNG and the document's own pane background.
+  const bg = exportBackground(doc) ?? "transparent";
   const safeTitle = title.replace(/[&<>"']/g, (c) =>
     c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#39;",
   );

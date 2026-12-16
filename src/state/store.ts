@@ -68,6 +68,8 @@ export interface HistorySnapshot {
 export interface HistoryDoc {
   xml: string | null;
   fileName: string | null;
+  /** Namespace seed of the restored document's node ids (see AppState.idSeed). */
+  idSeed: string | null;
   sourceFiles: { name: string; text: string }[] | null;
   recon: Reconciliation | null;
   error: string | null;
@@ -154,6 +156,11 @@ export function nextFrame(): Promise<void> {
 interface AppState {
   xml: string | null;
   fileName: string | null;
+  /** Parse-time namespace seed of the document: the string every node id is
+   *  hashed from. It is decided when the document is loaded and NEVER moved by
+   *  a tab rename, so annotations, collapse state and per-node renames keyed by
+   *  node id still match after the session is saved and re-opened. */
+  idSeed: string | null;
   /** When the document was created by merging multiple files, this holds the
    *  original file list so the merged document can be persisted and restored
    *  (single-file documents leave this as null). */
@@ -301,8 +308,10 @@ interface AppState {
   runHeavy: (fn: () => void) => Promise<void>;
   /** `fileName` may be null: a document without a known name stays nameless,
    *  and the UI shows its localized pane / tab label instead of an invented
-   *  internal identifier. */
-  loadXml: (xml: string, fileName: string | null) => void;
+   *  internal identifier. `idSeed` is the namespace the node ids are hashed
+   *  from; a session restore passes the seed it saved, because a renamed tab's
+   *  display name is no longer the name the ids were derived from. */
+  loadXml: (xml: string, fileName: string | null, idSeed?: string | null) => void;
   loadMany: (files: { name: string; text: string }[]) => void;
   loadNestedXml: (xml: string, fileName: string | null) => void;
   clearNested: () => void;
@@ -360,6 +369,9 @@ interface AppState {
   clearLabelOverrides: () => void;
   /** Re-baseline the dirty counter after a clean load or session save. */
   markDocClean: () => void;
+  /** Same, for EVERY tab a session save wrote out: a save is one clean baseline
+   *  for the whole workspace, not only for the tab that happened to be front. */
+  markWorkspaceClean: () => void;
   /** Copy the active tab's layout/render options to every other tab. */
   applyOptionsToAllTabs: () => void;
   /** Toggle zoom/pan/edit sync between the compare panes. */
@@ -439,6 +451,7 @@ function docSnapshot(s: AppState): HistoryDoc {
   return {
     xml: s.xml,
     fileName: s.fileName,
+    idSeed: s.idSeed,
     sourceFiles: s.sourceFiles,
     recon: s.recon,
     error: s.error,
@@ -464,6 +477,7 @@ function docFromSlice(d: DocState): HistoryDoc {
   return {
     xml: d.xml,
     fileName: d.fileName,
+    idSeed: d.idSeed,
     sourceFiles: d.sourceFiles,
     recon: d.recon,
     error: d.error,
@@ -508,6 +522,23 @@ type DocLoad =
   | { ok: true; title: string | null; patch: Partial<DocState> & Partial<AppState> }
   | { ok: false; error: string };
 
+/**
+ * Parse ONE reconciliation document with the app-wide rules that apply to every
+ * entry point (primary open, tab restore, nested layer, compare layer): the
+ * per-document id namespace comes from `seed`, and a separately provided
+ * species tree takes over for NHX gene trees whose internal nodes lack `S=`.
+ * Using one helper keeps the four call sites from drifting apart - the nested
+ * and compare layers used to ignore the provided species tree, so a file that
+ * opened fine as the primary document failed as soon as it was compared.
+ */
+function parseOne(text: string, seed: string): Reconciliation {
+  const ext = useStore.getState().externalSpeciesTree;
+  if (ext && detectFormat(text) === "nhx") {
+    return parseNhxReconciliation(text, documentNamespace(seed, text), parseSpeciesTree(ext.text));
+  }
+  return parseReconciliation(text, seed);
+}
+
 /** Parse source files into the document patch that `loadXml` / `loadMany` (and
  *  the background-tab write of `openFiles`) apply, so all three reset
  *  exactly the same per-document slice. On failure only `error`/`warnings` are
@@ -528,16 +559,11 @@ function loadDoc(
     const seed = seedName ?? (first ? first.name || PARSE_SEEDS.fileName : "document");
     // A separately provided species tree takes over for NHX gene trees whose
     // internal nodes lack S= (the leaf-only annotation style real tools emit).
-    const ext = useStore.getState().externalSpeciesTree;
     let recon: Reconciliation;
-    if (!merged && first && ext && detectFormat(first.text, first.name) === "nhx") {
-      const ns = documentNamespace(seed, first.text);
-      const species = parseSpeciesTree(ext.text);
-      recon = parseNhxReconciliation(first.text, ns, species);
+    if (merged) {
+      recon = parseMerged(files);
     } else {
-      recon = merged
-        ? parseMerged(files)
-        : parseReconciliation(first?.text ?? "", seed);
+      recon = parseOne(first?.text ?? "", seed);
     }
     // An empty name is "no name", never a document name: a nameless document
     // must carry null here or the session it writes re-seeds it on restore.
@@ -557,6 +583,9 @@ function loadDoc(
       patch: {
         xml: first?.text ?? null,
         fileName: title,
+        // The seed is recorded with the document so a restore re-derives the
+        // SAME node ids even after the tab's display title was renamed.
+        idSeed: seed,
         sourceFiles: merged ? files : null,
         recon,
         error: null,
@@ -682,6 +711,7 @@ function docFieldsFrom(snap: HistorySnapshot): Pick<
   AppState,
   | "xml"
   | "fileName"
+  | "idSeed"
   | "sourceFiles"
   | "recon"
   | "error"
@@ -703,6 +733,7 @@ function docFieldsFrom(snap: HistorySnapshot): Pick<
   return {
     xml: d?.xml ?? null,
     fileName: d?.fileName ?? null,
+    idSeed: d?.idSeed ?? null,
     sourceFiles: d?.sourceFiles ?? null,
     recon: d?.recon ?? null,
     error: d?.error ?? null,
@@ -737,6 +768,8 @@ export interface TabMeta {
 export interface DocState {
   xml: string | null;
   fileName: string | null;
+  /** Namespace seed this document's node ids were hashed from (see AppState). */
+  idSeed: string | null;
   sourceFiles: { name: string; text: string }[] | null;
   recon: Reconciliation | null;
   error: string | null;
@@ -811,7 +844,7 @@ function defaultViewOptions(): { layoutOptions: LayoutOptions; renderOptions: Re
 function blankDoc(): DocState {
   const dv = defaultViewOptions();
   return {
-    xml: null, fileName: null, sourceFiles: null, recon: null, error: null, warnings: [],
+    xml: null, fileName: null, idSeed: null, sourceFiles: null, recon: null, error: null, warnings: [],
     nested: null, nestedName: null, nestedXml: null, nestedError: null, nestedWarnings: [],
     compare: null, compareName: null, compareXml: null, compareError: null, compareWarnings: [],
     layoutOptions: dv.layoutOptions, renderOptions: dv.renderOptions,
@@ -828,7 +861,7 @@ function blankDoc(): DocState {
 /** Read the active document's per-doc slice out of the flat state. */
 function extractDoc(s: AppState): DocState {
   return {
-    xml: s.xml, fileName: s.fileName, sourceFiles: s.sourceFiles, recon: s.recon, error: s.error, warnings: s.warnings,
+    xml: s.xml, fileName: s.fileName, idSeed: s.idSeed, sourceFiles: s.sourceFiles, recon: s.recon, error: s.error, warnings: s.warnings,
     nested: s.nested, nestedName: s.nestedName, nestedXml: s.nestedXml, nestedError: s.nestedError, nestedWarnings: s.nestedWarnings,
     compare: s.compare, compareName: s.compareName, compareXml: s.compareXml, compareError: s.compareError, compareWarnings: s.compareWarnings,
     layoutOptions: s.layoutOptions, renderOptions: s.renderOptions,
@@ -859,6 +892,7 @@ export function isDocDirty(d: Pick<DocState, "editSeq" | "savedSeq">): boolean {
 export const useStore = create<AppState>((set, get) => ({
   xml: null,
   fileName: null,
+  idSeed: null,
   sourceFiles: null,
   recon: null,
   error: null,
@@ -957,7 +991,7 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 
-  loadXml: (xml, fileName) => {
+  loadXml: (xml, fileName, idSeed) => {
     resetCommitMerge();
     const s = get();
     // A nameless load keeps the document nameless (fileName null): the pane
@@ -968,7 +1002,9 @@ export const useStore = create<AppState>((set, get) => ({
     const name = fileName || null;
     const load = loadDoc(
       [{ name: name ?? "", text: xml }],
-      name ?? PARSE_SEEDS.fileName,
+      // A session restore supplies the seed it saved: the display name may have
+      // been renamed since, and a renamed string would renumber every node.
+      idSeed ?? name ?? PARSE_SEEDS.fileName,
     );
     if (!load.ok) {
       // Failure must NOT clobber the file name / previous good document: the
@@ -1014,7 +1050,7 @@ export const useStore = create<AppState>((set, get) => ({
     // An empty layer name is "no name", exactly like a missing one (see loadXml).
     const name = fileName || null;
     try {
-      const nested = parseReconciliation(xml, name ?? PARSE_SEEDS.nestedName);
+      const nested = parseOne(xml, name ?? PARSE_SEEDS.nestedName);
       // Nested and compare are mutually exclusive: loading one clears the
       // other so stale data doesn't linger. Inform the user via a toast.
       const hadCompare = get().compare !== null;
@@ -1077,7 +1113,7 @@ export const useStore = create<AppState>((set, get) => ({
     // An empty layer name is "no name", exactly like a missing one (see loadXml).
     const name = fileName || null;
     try {
-      const compare = parseReconciliation(xml, name ?? PARSE_SEEDS.compareName);
+      const compare = parseOne(xml, name ?? PARSE_SEEDS.compareName);
       // Nested and compare are mutually exclusive: loading one clears the
       // other so stale data doesn't linger. Inform the user via a toast.
       const hadNested = get().nested !== null;
@@ -1509,6 +1545,14 @@ export const useStore = create<AppState>((set, get) => ({
   markDocClean: () =>
     set((s) => ({ savedSeq: s.editSeq })),
 
+  markWorkspaceClean: () =>
+    set((s) => ({
+      savedSeq: s.editSeq,
+      docs: Object.fromEntries(
+        Object.entries(s.docs).map(([id, d]) => [id, { ...d, savedSeq: d.editSeq }]),
+      ),
+    })),
+
   applyOptionsToAllTabs: () =>
     set((s) => {
       const docs: Record<string, DocState> = {};
@@ -1523,6 +1567,10 @@ export const useStore = create<AppState>((set, get) => ({
   renameTab: (id, title) =>
     set((s) => ({
       tabs: s.tabs.map((tb) => (tb.id === id ? { ...tb, title } : tb)),
+      // Only the DISPLAY name moves. `idSeed` - the string every node id of
+      // this document is hashed from - is deliberately left alone: renaming a
+      // tab used to re-seed the document on the next restore, which silently
+      // orphaned every annotation, collapsed subtree and per-node rename.
       ...(id === s.activeTabId ? { fileName: title } : {}),
     })),
 
@@ -1923,11 +1971,16 @@ function materializeDoc(doc: DocState): DocState {
   // seed, so a nameless document's ids never depend on its role.
   try {
     const files = saved.sourceFiles ?? [];
-    next.recon = files.length > 1
-      ? parseMerged(files)
-      : parseReconciliation(saved.xml, saved.title || PARSE_SEEDS.title);
+    // The seed the ids are hashed from: the one the session stored, else the
+    // display title of a session written before seeds were recorded, else the
+    // exact seed an earlier build used (PARSE_SEEDS).
+    const seed = saved.idSeed || saved.title || PARSE_SEEDS.title;
+    next.recon = files.length > 1 ? parseMerged(files) : parseOne(saved.xml, seed);
     next.warnings = next.recon.warnings;
     next.error = null;
+    // The tab now carries a parsed document: record the seed its ids came from,
+    // so a later rename of the tab cannot re-seed it on the next restore.
+    next.idSeed = files.length > 1 ? null : seed;
   } catch (e) {
     // Keep the document (its XML stays in the workspace and keeps being
     // autosaved) and report why it cannot be drawn.
@@ -1937,14 +1990,14 @@ function materializeDoc(doc: DocState): DocState {
   }
   if (saved.nestedXml) {
     try {
-      next.nested = parseReconciliation(saved.nestedXml, saved.nestedName || PARSE_SEEDS.nestedName);
+      next.nested = parseOne(saved.nestedXml, saved.nestedName || PARSE_SEEDS.nestedName);
     } catch (e) {
       next.nestedError = friendlyParseError(e, useStore.getState().locale);
     }
   }
   if (saved.compareXml) {
     try {
-      next.compare = parseReconciliation(saved.compareXml, saved.compareName || PARSE_SEEDS.compareName);
+      next.compare = parseOne(saved.compareXml, saved.compareName || PARSE_SEEDS.compareName);
     } catch (e) {
       next.compareError = friendlyParseError(e, useStore.getState().locale);
     }
