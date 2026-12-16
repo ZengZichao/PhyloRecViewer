@@ -68,15 +68,18 @@ const markToAbsent = (v: string | undefined): string | undefined =>
   v === "?" ? undefined : v;
 
 /** Strip the wrapping quotes some NHX writers put around a value (`S="E. coli"`),
- *  and undo the doubled-quote / backslash escapes they use inside. */
+ *  and undo the escapes used inside: the backslash escapes `export/newickExport.ts`
+ *  writes (`\\`, `\"`, `\'`, reversed in ONE left-to-right pass so `\\"` reads back
+ *  as backslash + quote rather than a bare quote), plus the doubled quote
+ *  (`''`) some third-party writers use. A lone backslash that escapes nothing
+ *  stays as it is. */
 const unquote = (v: string): string => {
   const t = v.trim();
   if (
     t.length >= 2 &&
     ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'")))
   ) {
-    const inner = t.slice(1, -1);
-    return inner.replace(/\\"/g, '"').replace(/''/g, "'").replace(/\\'/g, "'");
+    return t.slice(1, -1).replace(/''|\\([\\"'])/g, (_m, ch: string | undefined) => ch ?? "'");
   }
   return t;
 };

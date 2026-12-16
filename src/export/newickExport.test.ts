@@ -202,6 +202,43 @@ describe("the NHX export round trip", () => {
     expect(reread.geneTrees[0].nodes.map((n) => n.speciesId)).toContain(tricky);
   });
 
+  it("round-trips species names that hold both a backslash and a quote", () => {
+    // Escaping the quotes but not the backslash wrote `"lead\` as `"\"lead\"`:
+    // that closing `\"` is an escaped quote to any reader that unescapes while
+    // it scans, so the value ran on into the tags that followed. The backslash
+    // is escaped first now, and the reader reverses all three escapes in one
+    // pass. The three names cover a trailing backslash, a `\'` sequence and a
+    // backslash directly before a double quote.
+    const tricky = ['"lead\\', "A\\'B\"", "'q\\\"x'"];
+    const clades = tricky
+      .map((s) => `<clade><name>${escAttr(s)}</name></clade>`)
+      .join("");
+    const leaves = tricky
+      .map(
+        (s, i) =>
+          `<clade><eventsRec><leaf speciesLocation="${escAttr(s)}" geneName="g${i}"/></eventsRec></clade>`,
+      )
+      .join("");
+    const xml = `<recPhylo><spTree><phylogeny><clade><name>R</name>${clades}
+      </clade></phylogeny></spTree>
+      <recGeneTree><phylogeny><clade>
+        <eventsRec><speciation speciesLocation="R"/></eventsRec>${leaves}
+      </clade></phylogeny></recGeneTree></recPhylo>`;
+
+    const nhx = reconToNhx(parseReconciliation(xml, "backslash"));
+    // The backslash is doubled before the value is wrapped, so the closing
+    // quote is never preceded by an escape that would swallow it.
+    expect(nhx).toContain('"\\"lead\\\\"');
+
+    const reread = roundTrip(xml, "backslash");
+    const species = reread.species.nodes.map((n) => n.name);
+    const placed = reread.geneTrees[0].nodes.map((n) => n.speciesId);
+    for (const s of tricky) {
+      expect(species).toContain(s);
+      expect(placed).toContain(s);
+    }
+  });
+
   it("writes one NHX line for each gene tree", () => {
     const twoTrees = `${FULL_EVENTS_XML.replace(
       "</recGeneTree>",

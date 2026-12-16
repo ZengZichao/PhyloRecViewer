@@ -60,6 +60,19 @@ function speciesTagFor(node: GeneNode): string | null {
 }
 
 /**
+ * Escape the inside of a quoted NHX value: the BACKSLASH first, then each quote
+ * type. Escaping quotes without escaping backslashes leaves the closing quote
+ * ambiguous for any reader that unescapes while it scans: a name ending in `\`
+ * (e.g. `"A\`) is written `"\"A\"`, which reads back as an unterminated string,
+ * and a literal `\"` inside a name is indistinguishable from an escaped quote.
+ * Writing `\` as `\\` removes both ambiguities; `parser/nhx.ts` undoes the same
+ * three escapes in one pass, so the value still round-trips here.
+ */
+function escapeQuoted(v: string): string {
+  return v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/'/g, "\\'");
+}
+
+/**
  * Encode a species value for `S=`.
  *
  * `parser/nhx.ts` strips ONE pair of wrapping quotes from a species value, which
@@ -70,7 +83,7 @@ function speciesTagFor(node: GeneNode): string | null {
 function speciesValue(v: string): string {
   const encoded = encodeNhxValue(v);
   if (!/^["']/.test(encoded) && !/["']$/.test(encoded)) return encoded;
-  return `"${encoded.replace(/"/g, '\\"').replace(/'/g, "\\'")}"`;
+  return `"${escapeQuoted(encoded)}"`;
 }
 
 /** The `?` placeholder `parser/nhx.ts` reads back as "absent" (GLOSSARY row 36:
