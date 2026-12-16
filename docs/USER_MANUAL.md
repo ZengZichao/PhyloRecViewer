@@ -79,7 +79,7 @@ PhyloRecViewer is an **interactive gene–species reconciliation viewer** for ev
 - Statistics (with CSV export), transfer-network diagram, sixteen structural data checks (every check is listed in [Section 7.4](#74-data-checks))
 - Batch label renaming and per-node annotations (with a dedicated annotations mode)
 - Undo / redo (100 steps), session save/load, multiple document tabs
-- One-click export to PNG (2× screen size / 300 / 600 / 1200 / 2400 / 4800 DPI or custom) / SVG / PDF / interactive HTML / NHX; the headless CLI additionally exports a full recPhyloXML export (see [Section 9.2](#92-data))
+- One-click export to PNG (2× screen size / 300 / 600 / 1200 / 2400 / 4800 DPI or custom) / SVG / PDF / interactive HTML / NHX; the command-line tool additionally writes a complete recPhyloXML file that can be opened again (see [Section 9.2](#92-data))
 - Bilingual UI (中文 / English) with light / dark / system themes
 - Three bundled samples: Showcase reconciliation, nested gene/symbiont/host view, comparison demo (see [Section 4.5](#45-loading-bundled-samples))
 
@@ -90,7 +90,7 @@ PhyloRecViewer is an **interactive gene–species reconciliation viewer** for ev
 3. **Navigate**: scroll to zoom, drag empty space to pan, press `F` to fit to window.
 4. **Interact**: click a gene node to highlight its lineage and open the Node details card; `Shift`-click to annotate; `Alt`/`⌥`- or `⌘`-click an internal gene node to collapse / expand it; click a species branch to mirror it.
 5. **Analyse**: click the **◧** button (top-left of the canvas) to open the right analysis panel — search & filter, statistics, transfer network, data checks (see [Section 7](#7-right-analysis-panel)).
-6. **Export**: the **Export** menu offers publication-grade PNG / SVG / PDF / HTML, plus the **NHX (extended dialect)…** data export (NHX is Newick carrying `[&&NHX]` event annotations; there is no separate Newick item in the menu); the headless CLI (`npm run cli`) additionally writes a full recPhyloXML export (see [Section 9.2](#92-data)).
+6. **Export**: the **Export** menu offers publication-grade PNG / SVG / PDF / HTML, plus the **NHX (extended dialect)…** data export (NHX is Newick carrying `[&&NHX]` event annotations; there is no separate Newick item in the menu); the command-line tool (`npm run cli`) additionally writes a complete recPhyloXML file (see [Section 9.2](#92-data)).
 
 > The shortcuts card under **Help** (press `?`) is always available.
 
@@ -101,7 +101,7 @@ PhyloRecViewer is an **interactive gene–species reconciliation viewer** for ev
 | **Reconciliation** | The mapping between a gene tree and a species tree, inferring speciation / duplication / loss / transfer events |
 | **recPhyloXML** | The app's native file format; root element `<recPhylo>` |
 | **NHX** | An annotated gene-tree format (`[&&NHX]`) that can carry reconciliation events |
-| **Mirror / mirroring** | Turning a species subtree left–right to reduce transfer crossings; internally called `swap` |
+| **Mirror / mirroring** | Turning a species subtree left–right to reduce transfer crossings |
 | **Lineage** | The complete ancestor → descendant path of a gene node |
 | **Species tube** | The thick band drawn for each species-tree branch |
 | **Transfer arc** | The dashed arrow connecting a donor to a recipient (horizontal gene transfer) |
@@ -127,7 +127,7 @@ The default window size is 1320×860 (minimum 900×600).
 
 ### 2.2 Browser build
 
-The build output lives in `dist/`. Serve it over HTTP with `npm run preview` and open the printed `http://localhost:4173/` address: the bundle loads its JavaScript as ES modules, which browsers refuse to run from a `file://` page, so double-clicking `dist/index.html` shows a blank window. The browser build uses the browser's file picker and download flow; native file dialogs and OS file associations are **not** supported. Everything else (canvas, analysis, export-to-download) matches the desktop build.
+The built files live in `dist/`. Serve that folder over HTTP with `npm run preview` and open the printed `http://localhost:4173/` address: the built files are JavaScript modules, which browsers refuse to run from a `file://` page, so double-clicking `dist/index.html` shows a blank window. The browser version opens files with the browser's own file picker and saves exports to the downloads folder; native file dialogs and OS file associations are **not** supported. Everything else (canvas, analysis, export-to-download) matches the desktop build.
 
 ### 2.3 Running from source (developers)
 
@@ -140,7 +140,7 @@ npm run build      # production build -> dist/
 npm test           # Vitest unit tests
 npm run typecheck  # tsc -b type check
 npm run lint       # ESLint
-npm run cli -- --help   # headless CLI: stats / checks / SVG / HTML / recPhyloXML / NHX export
+npm run cli -- --help   # command line: stats / checks / SVG / HTML / recPhyloXML / NHX export
 ```
 
 Prerequisites: Node.js 20+, npm 9+; desktop packaging additionally needs Rust 1.77+.
@@ -196,7 +196,7 @@ When **several files** are selected / dropped at once, a dialog asks **"How do y
 - **Merge into one document**: all gene families are merged into one reconciliation against the first file's species tree; families are named after their source files and colored distinctly. Species referenced by later files but missing from the first tree are reported as warnings.
 - **One tab per file**: each file opens independently in its own tab.
 
-After merging, a toast confirms "Merged N files into one document".
+After merging, a brief message confirms "Merged N files into one document".
 
 ### 4.3 Drag & drop
 
@@ -228,7 +228,7 @@ The empty-state hub shows the same set of buttons. Loading a sample marks the ta
 - Left canvas: **Gene → Symbiont**
 - Right canvas: **Symbiont → Host**
 
-Once loaded the menu item becomes **"Nested: <filename>"** with a close icon (a name longer than 20 characters is elided to the first 18 plus `…`); click it to remove the nested level. The nested canvas keeps its species-mirror state independently of the main canvas (internally two sets, `nestedSwapped` vs `swapped`), so identically named species never interfere.
+Once loaded the menu item becomes **"Nested: <filename>"** with a close icon (a name longer than 20 characters is elided to the first 18 plus `…`); click it to remove the nested level. The nested canvas keeps its species-mirror state independently of the main canvas, so identically named species never interfere.
 
 > Note: loading a new primary file clears any nested level and comparison. If the nested file fails to parse, a yellow banner appears above the canvas ("Nested file error: …").
 
@@ -284,19 +284,19 @@ A floating button cluster sits at the **top-left** of the canvas, and every pane
 | **`F`** or the `⤢` button | Fit to window |
 | **Zoom readout** | Live percentage in the floating toolbar |
 
-Zoom range is **3% – 1000%**. The zoom level drives a level-of-detail (LOD) switch: below **0.42×** the pure event glyphs (duplication squares, loss crosses, transfer and speciation markers) are dropped, while species labels, gene labels and the gene-edge halos are still drawn; below **0.16×** all labels and the halos go too. Collapsed wedges and tip nodes are drawn at every zoom level, so the tree structure always reads. For very large inputs a brief "Rendering…" indicator appears at the top-right of the window.
+Zoom range is **3% – 1000%**. How much detail is drawn depends on the zoom level: below **0.42×** the event glyphs (duplication squares, loss crosses, transfer and speciation markers) are dropped, while species labels, gene labels and the gene-edge halos are still drawn; below **0.16×** all labels and the halos go too. Collapsed wedges and tip nodes are drawn at every zoom level, so the tree structure always reads. For very large inputs a brief "Rendering…" indicator appears at the top-right of the window.
 
 ### 5.3 Fit to window
 
-Press **F** or click `⤢` to zoom and centre the whole diagram. The view also refits when a new file loads, when you switch tabs, when the orientation changes, and when the drawing grows significantly (e.g. larger level height), so content never silently overflows the viewport.
+Press **F** or click `⤢` to zoom and centre the whole diagram. The view also refits when a new file loads, when you switch tabs, when the orientation changes, and when the drawing grows significantly (e.g. larger level height), so the drawing never spills outside the visible area unnoticed.
 
 ### 5.4 Minimap
 
 Toggle **Layout parameters → Minimap** in the left panel to show the overview thumbnail (**top-right** of the canvas, 168×120):
 
-- Miniature species skeleton with the current viewport (highlighted rectangle).
+- Miniature species skeleton with the area currently shown (highlighted rectangle).
 - **Drag** inside the minimap to pan the main canvas; wheel events are captured by the minimap and do not zoom the main canvas.
-- **Keyboard**: the minimap is focusable — arrow keys pan the viewport step by step, and `Enter` / `Space` re-centres the view on the whole drawing.
+- **Keyboard**: the minimap is focusable — arrow keys move the visible area step by step, and `Enter` / `Space` re-centres the view on the whole drawing.
 
 ### 5.5 Gene-node interaction
 
@@ -348,7 +348,7 @@ The left panel is titled **Controls** and contains four collapsible sections (op
 
 | Button | Description |
 |--------|-------------|
-| **Reduce crossings** | Heuristically shortens transfer arcs by auto-mirroring subtrees (optimises both main and nested canvases). The objective is the summed donor→recipient leaf-order distance — a proxy for the crossing count, not a crossing count — and at most 8 sweeps over at most 256 candidate subtrees run, so a very large, transfer-rich species tree is only partly optimised |
+| **Reduce crossings** | Shortens transfer arcs automatically by mirroring subtrees (it optimises both the main and the nested canvas). The app uses the summed donor→recipient distance in leaf order as an approximation of how many arcs cross, not an exact crossing count, and tries at most 8 rounds over at most 256 candidate subtrees, so a very large, transfer-rich species tree is only partly optimised |
 | **Reset mirroring** | Clear all mirrors |
 | **Reset all** | Restore every layout & style option to its default |
 
@@ -380,7 +380,7 @@ The left panel is titled **Controls** and contains four collapsible sections (op
 | **Event markers** | on/off | Show event markers (duplication square, loss cross, …) |
 | **Confidence and support values** | on/off | Show event confidence **and** clade / node support values beside nodes (the terminal event's confidence first, otherwise the clade support; species clade names carry bootstrap / posterior values too). Values also appear in node tooltips and the Node details card |
 | **Species branch gradient** | on/off | Fill species tubes with a gradient |
-| **Gene-lane occupancy heatmap** | on/off | Color species tubes by the number of gene lanes laid out inside them (the layout engine's concurrent lanes). This is a layout quantity, not a gene copy number: the per-species gene count excluding losses is listed separately in the statistics panel as **Non-loss gene nodes** |
+| **Gene-lane occupancy heatmap** | on/off | Color species tubes by the number of gene lanes laid out inside them. This is a layout measure, not a gene copy count: the per-species gene count excluding losses is listed separately in the statistics panel as **Non-loss gene nodes** |
 
 ### 6.4 Labels & batch rename
 
@@ -422,13 +422,13 @@ Click the floating-toolbar **◧** button to open/close the panel (after closing
 
 ### 7.2 Statistics
 
-- **Summary**: eight counts in one two-column grid — Nodes, Extant gene, Internal node, Gene trees, and one per event type (Speciation, Duplication, Loss, Transfer). Transfer arrivals are overlay events: they stay out of the composition chart but are still counted here. **Export CSV** sits on the heading line of this block (see the end of this section).
+- **Summary**: eight counts in one two-column grid — Nodes, Extant gene, Internal node, Gene trees, and one per event type (Speciation, Duplication, Loss, Transfer). Transfer arrivals are drawn on top of the tree and counted separately: they stay out of the composition chart but are still counted here. **Export CSV** sits on the heading line of this block (see the end of this section).
 - **Event distribution**: proportional view of speciation / duplication / loss / transfer donor / bifurcation donor / extant gene.
 - **By gene family** (multiple families): per-family event-count table.
 - **Transfer matrix**: donor → recipient transfer counts (top 25 rows; Donor / Recipient / Count columns).
-- **By species (top 25)**: per-species table of **Non-loss gene nodes** (gene nodes assigned to the species, excluding losses), speciation, duplication, loss, branching-out, bifurcation-out and extant-gene counts (top 25 species). Transfers into each species are counted in their own **Transfer arrivals** column, reported separately from these donor-side events — in the CSV export that column keeps the machine-readable name `transfer_arrivals` (see below).
+- **By species (top 25)**: per-species table of **Non-loss gene nodes** (gene nodes assigned to the species, excluding losses), speciation, duplication, loss, branching-out, bifurcation-out and extant-gene counts (top 25 species). Transfers into each species are counted in their own **Transfer arrivals** column, reported separately from these donor-side events — in the CSV export that column keeps the fixed name `transfer_arrivals` (see below).
 - **Nodes**: full node detail table (#, Name, Type, Event, Species, plus Gene tree when several gene trees are loaded). Nodes are classified **Extant gene / Gene loss / Internal node** — losses are no longer folded into "Internal node" — and are listed extant genes first, then losses, then internal events. The table is capped at 500 rows; when truncated it shows a "Top X of Y · Table truncated (first 500 rows)" note.
-- **Export CSV**: writes the statistics to `<filename>-stats.csv` with **stable English column names** and a **UTF-8 BOM** (so Windows Excel opens species names correctly), plus a provenance header (source file, app version, timestamp). Sections: `families`, `transfer_matrix`, `species` — including a `transfer_arrivals` column and an extra row whose species column is the literal `NA` whenever nodes without a species assignment exist (the on-screen table labels that same row `(no species)`) — and `nodes`, which adds `donors`, `recipients`, `time_slice`, `confidence` and `branch_length` columns. The CSV is never truncated.
+- **Export CSV**: writes the statistics to `<filename>-stats.csv` with **stable English column names** and a **UTF-8 BOM** (so Windows Excel opens species names correctly), plus a header recording where the data came from (source file, app version, timestamp). Sections: `families`, `transfer_matrix`, `species` — including a `transfer_arrivals` column and an extra row whose species column is the literal `NA` whenever nodes without a species assignment exist (the on-screen table labels that same row `(no species)`) — and `nodes`, which adds `donors`, `recipients`, `time_slice`, `confidence` and `branch_length` columns. The CSV is never truncated.
 
 ### 7.3 Transfer network
 
@@ -512,19 +512,19 @@ The **Export** menu (disabled while empty; `⌘E` / `Ctrl+E` exports PNG directl
 
 | Format | Notes |
 |--------|-------|
-| **PNG** | Raster; resolution selectable in the menu: **2× screen size (192 DPI) / 300 / 600 / 1200 / 2400 / 4800 DPI**, good for slides and documents. Oversized drawings are clamped to whichever platform canvas limit bites first — 16,384 px on the longest edge **and** 16,384²/4 ≈ 6.7×10⁷ px in total (for a near-square drawing the area limit binds first, at roughly 8,192 px per side). A toast reports the effective DPI actually used |
+| **PNG** | Raster; resolution selectable in the menu: **2× screen size (192 DPI) / 300 / 600 / 1200 / 2400 / 4800 DPI**, good for slides and documents. Oversized drawings are clamped to whichever platform canvas limit bites first — 16,384 px on the longest edge **and** 16,384²/4 ≈ 6.7×10⁷ px in total (for a near-square drawing the area limit binds first, at roughly 8,192 px per side). A message reports the DPI actually used |
 | **SVG** | Vector, infinitely scalable; good for further editing |
 | **PDF** | Vector page; good for paper figures |
 | **HTML** | Interactive HTML (keeps zoom / pan / tooltips); shareable offline |
 
 - Nested / compare views export **multiple panes in one image / page**, arranged as on screen (Split stacked, or Side by side when the pane toggle is set).
 - The default file name is the source file name without extension (special characters replaced by `_`), e.g. `myfile.png`.
-- While exporting, the menu shows "Export…"; an "Exported" toast confirms success, "Export failed" reports errors.
+- While exporting, the menu shows "Export…"; an "Exported" message confirms success, "Export failed" reports errors.
 
 ### 9.2 Data
 
 - **NHX (extended dialect)…**: this item in the Export menu's Data section writes the current reconciliation as NHX-annotated gene trees (NHX is Newick carrying `[&&NHX]` event annotations — the menu has no separate Newick item), saved as `<filename>.nhx`. NHX is an **extended event format** of this app, not a universal exchange format: the export writes **all transfer arrivals** (`TB=`, further arrivals on the same node as `TB2=`, `TB3=` and so on, with no upper limit), `timeSlice` (`TS=`) and event confidence (`CN=`) **of the terminal event**, node support (`B=`), and the branch length both as the standard Newick `:length` and a redundant `BL=` tag; where a node has no species of its own, its `S=` tag is taken from the nearest ancestor that has one. A time slice or confidence attached to a transfer **arrival** has no place in this dialect and is not written. It also loses the **species tree itself** (NHX rebuilds it from `S=` tags), **species branch lengths**, **gene-tree names**, and **species never sampled by any gene tree**.
-- **recPhyloXML (full export, re-readable)**: the headless CLI writes the reconciliation back as recPhyloXML with the species tree (including branch lengths), every event, multiple `transferBack` arrivals, `timeSlice` and confidence intact (`npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`; the CLI also exports SVG / HTML / NHX and writes stats / checks reports — see [Section 18](#18-known-limitations) for what it does not export).
+- **recPhyloXML (full export, re-readable)**: the command-line tool writes the reconciliation back as recPhyloXML with the species tree (including branch lengths), every event, multiple `transferBack` arrivals, `timeSlice` and confidence intact (`npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`; the command line also exports SVG / HTML / NHX and writes stats / checks reports — see [Section 18](#18-known-limitations) for what it does not export).
 
 > Desktop builds use the native save dialog; the browser build downloads to the default downloads folder.
 
@@ -534,21 +534,21 @@ The **Export** menu (disabled while empty; `⌘E` / `Ctrl+E` exports PNG directl
 
 **File → Save session as…** (`⌘S` / `Ctrl+S`) writes the current session as `.rpvsession.json`; **File → Open session…** restores one.
 
-The session is plain JSON (its schema marker is `CURRENT_SESSION_VERSION` — this build writes **schema v2**) and captures:
+The session is plain JSON (it records a format version in its `version` field — this build writes **version 2**) and captures:
 
 - the source file content (`xml`) plus the nested / comparison sources and their names
 - for a merged document, the **full list of source files** (`sourceFiles`), so a merge can be rebuilt exactly — menu load and startup recovery share one restore path, so every merged gene family comes back
-- all layout parameters, render parameters, theme — and, since schema v2, **each background tab keeps its own layout / style options**
-- species-mirror sets (main, nested **and compare** canvases stored separately), collapse sets — including the compare pane's `compareSwapped` / `compareCollapsed` / `compareGeneColors`
-- per-gene-tree colors, per-node annotations, and label renames — by label text **and by node id** (`labelOverridesById`), so one of several same-named labels can be renamed alone
-- the current **search & filter criteria** (`searchQuery`, `searchRegex`, `eventFilter`, `familyFilter`, `confidenceMin` / `confidenceMax`, and the `onlyMatches` flag)
-- **snapshots of every other open tab** (`tabs`) and which of them is active (`activeTabIndex`), so saving and reloading restores the whole session, not just the active document
+- all layout parameters, render parameters, theme — and, since version 2, **each background tab keeps its own layout / style options**
+- species-mirror sets (main, nested **and compare** canvases stored separately), collapse sets — including the compare pane's own mirror, collapse and family-colour state
+- per-gene-tree colors, per-node annotations, and label renames — by label text **and by node id**, so one of several same-named labels can be renamed alone
+- the current **search & filter criteria** (the search text, the regex switch, the event filter, the gene-family filter, the confidence range and the show-only-matches flag)
+- **snapshots of every other open tab** and which of them is active, so saving and reloading restores the whole session, not just the active document
 
 **What is not saved**: the zoom/pan camera of each canvas is deliberately not part of the session (nor of the autosave) — restored views re-fit to the content, and only layout / style / mirror / collapse state is restored.
 
-**Compatibility**: a session file that omits fields opens with those fields at their defaults; a session file whose schema marker is ahead of this build is refused — the app says "This session was created by a newer version of PhyloRecViewer (vN); please update to open it." A JSON file without the `xml` field is rejected with "Not a PhyloRecViewer session file".
+**Compatibility**: a session file that omits fields opens with those fields at their defaults; a session file whose format version is newer than this build is refused — the app says "This session was created by a newer version of PhyloRecViewer (vN); please update to open it." A JSON file without the `xml` field is rejected with "Not a PhyloRecViewer session file".
 
-**Autosave & startup restore**: the session autosaves about once per second (debounced; unchanged state is not rewritten), and a `beforeunload` / `pagehide` flush writes the final moments of edits, so closing the window does not lose them. On startup the app **asks** instead of silently restoring: the **Restore last session?** dialog offers **Restore** (it shows when the snapshot was taken) or **Start blank** (discards the snapshot). If a snapshot cannot be restored — for example because it was written by a newer app version — it is **quarantined**: kept untouched and reported, rather than deleted, so its content can still be recovered from local storage.
+**Autosave & startup restore**: the session autosaves about once per second (quick successive edits are folded into one save; unchanged state is not rewritten), and closing the window writes the last edits too, so they are not lost. On startup the app **asks** instead of silently restoring: the **Restore last session?** dialog offers **Restore** (it shows when the snapshot was taken) or **Start blank** (discards the snapshot). If a snapshot cannot be restored — for example because it was written by a newer app version — it is **quarantined**: kept untouched and reported, rather than deleted, so its content can still be recovered from local storage.
 
 > A session stores source content and view state, **not** exported images, so it stays small and archivable.
 
@@ -613,7 +613,7 @@ Themes affect the UI and canvas only; exports always render in the current theme
 
 ## 14. Help & Onboarding
 
-- **Shortcuts & help card** (`?` or **Help → Shortcuts & help**): all keyboard shortcuts, on-canvas gestures, and mouse/touch hints, with a one-click tour replay at the bottom. Close with `Esc`, the backdrop, or the close button.
+- **Shortcuts & help card** (`?` or **Help → Shortcuts & help**): all keyboard shortcuts, on-canvas gestures, and mouse/touch hints, with a one-click tour replay at the bottom. Close it with `Esc`, by clicking outside the card, or with the close button.
 - **Onboarding tour**: **5 steps** (Controls — shape the drawing → Analysis — read the data → Canvas — nodes are interactive → Nested & compare views → Export) with a spotlight highlight; `←` / `→` to navigate, skippable. Play it any time from the **Help menu / Preferences / help card**.
 - **Empty state**: a blank tab explains how to open a recPhyloXML file, offers the three sample buttons under the **Load sample:** label, and shows a drag-and-drop hint.
 - **Parse-error panel**: shows "Could not parse this file" with supported formats, plus three recovery actions — **Back to previous / Choose another file / Load sample**.
@@ -628,13 +628,13 @@ The format is auto-detected; no manual selection needed:
 |--------|------------|-------|
 | **recPhyloXML** | `.recphyloxml` `.recphylo` `.xml` | Native format; root element `<recPhylo>`. The extensions are only containers — the file content must be recPhyloXML |
 | **NHX** | `.nhx` `.nwk` `.newick` | Reconciled gene trees (with `[&&NHX]` annotations) |
-| **Newick** | `.nwk` `.newick` | Phylogenetic tree (parsed via the NHX parser) |
+| **Newick** | `.nwk` `.newick` | Phylogenetic tree (read as NHX) |
 
-> **Plain PhyloXML is not supported**: a `<phyloxml>` document without `<recPhylo>` content is not a reconciliation, and the parser refuses it ("No `<recPhylo>` root element was found"). Run a reconciliation tool (Ancestors, ALE, Ranger-DTL, GeneRax, …) first.
+> **Plain PhyloXML is not supported**: a `<phyloxml>` document without `<recPhylo>` content is not a reconciliation, and the app refuses it ("No `<recPhylo>` root element was found"). Run a reconciliation tool (Ancestors, ALE, Ranger-DTL, GeneRax, …) first.
 
-**Detection logic**: the first 8000 characters are inspected for `<recPhylo` or `[&&NHX]` / a Newick statement or a leading `(`; otherwise the file extension decides; the fallback is recPhyloXML.
+**How the format is detected**: the first 8000 characters are searched for `<recPhylo` or `[&&NHX]` / a Newick statement or a leading `(`; if none of them is found, the file extension decides; if the extension is inconclusive too, recPhyloXML is assumed.
 
-**NHX tag dialect**: the reader interprets `S=` (the species a node lives in — `SP=` is accepted as an alias), `D=` (duplication), `L=` (loss), `BO=` (transfer donor), `BC=` (bifurcation donor), `TB=` (transfer arrival; the exporter numbers further arrivals on the same node `TB2=`, `TB3=` and so on, without an upper limit, and this reader interprets them all), `TS=` (time slice), `CN=` (event confidence), `B=` (clade support) and `BL=` (gene-tree branch length, redundant with the standard Newick `:length`). A node carrying no event tag falls back to extant gene / speciation by structure; when several event tags compete on one node, the recPhyloXML precedence applies (duplication > loss > transfer donor > bifurcation donor) and a warning names the conflict. Any other tag key stays in the file but is dropped from the model, and a warning lists the dropped key names, so the loss is never silent.
+**NHX tag dialect**: the app reads `S=` (the species a node lives in — `SP=` is accepted as an alias), `D=` (duplication), `L=` (loss), `BO=` (transfer donor), `BC=` (bifurcation donor), `TB=` (transfer arrival; the exporter numbers further arrivals on the same node `TB2=`, `TB3=` and so on, without an upper limit, and the app reads them all), `TS=` (time slice), `CN=` (event confidence), `B=` (clade support) and `BL=` (gene-tree branch length, redundant with the standard Newick `:length`). A node carrying no event tag falls back to extant gene / speciation by structure; when several event tags compete on one node, the recPhyloXML precedence applies (duplication > loss > transfer donor > bifurcation donor) and a warning names the conflict. Any other tag key stays in the file but is ignored when the file is read, and a warning lists the ignored key names, so the loss is never silent.
 
 **Multi-file merge**: see 4.2 — gene families merge against the first file's species tree; missing species are reported as warnings.
 
@@ -657,7 +657,7 @@ The format is auto-detected; no manual selection needed:
 | `?` | Open the shortcuts & help card |
 | `Esc` | Close dialogs / menus / the right analysis panel; cancel inline rename |
 | `⌘Enter` / `Ctrl+Enter` | Save the annotation while its editor is open |
-| `←` / `→` / `Home` / `End` | Focus-dependent navigation keys: with focus on the tab bar or an analysis-panel tab, `←` / `→` switch tab and `Home` / `End` jump to first / last; with focus on a panel divider, they resize that panel by 8 px per step (24 px with `Shift`); in an open menu use `↑` / `↓` with `Home` / `End` to move between items; arrow keys on the minimap pan the viewport (see 5.4) |
+| `←` / `→` / `Home` / `End` | Focus-dependent navigation keys: with focus on the tab bar or an analysis-panel tab, `←` / `→` switch tab and `Home` / `End` jump to first / last; with focus on a panel divider, they resize that panel by 8 px per step (24 px with `Shift`); in an open menu use `↑` / `↓` with `Home` / `End` to move between items; arrow keys on the minimap move the visible area (see 5.4) |
 
 **Canvas mouse / touch**:
 
@@ -732,10 +732,10 @@ Closing a tab with unsaved annotations / mirroring / colors asks for confirmatio
 ## 18. Known limitations
 
 - **No XSD validation**: recPhyloXML files are parsed structurally, not validated against the official schema; the data checks (7.4) catch common mistakes but are not a schema validator.
-- **Parser diagnostics are English canonical strings**: the UI translates the messages it knows through `i18nDiagnostics.ts`; a message without a translation is shown in English.
+- **File-reader messages come in fixed English wording**: the interface translates the messages it knows; a message without a translation is shown in English.
 - **Zoom / pan camera is not saved**: neither sessions nor the autosave store each canvas's zoom/pan state; restored views re-fit to the content.
-- **PDF font embedding depends on the environment**: the PDF is vector, with text embedded using the fonts available to the converter; the full-page raster fallback kicks in only when the converter errors.
-- **The headless CLI (`npm run cli`) exports SVG / HTML / recPhyloXML / NHX and JSON stats + checks, but no PNG** (rasterization needs a browser canvas).
+- **PDF font embedding depends on the environment**: the PDF is vector, with text embedded using the fonts available to the converter; a full-page image is produced only if the converter fails.
+- **The command-line tool (`npm run cli`) exports SVG / HTML / recPhyloXML / NHX and JSON stats + checks, but no PNG** (a PNG needs a browser canvas to draw the image).
 - **Compare agreement covers event type + species mapping + transfer donor/recipient — not topology or support values**: nodes are matched by gene/family name (unnamed clades by their leaf set), so renamed clades count as mismatches, and differing clade support is not compared.
 
 ---
@@ -747,7 +747,7 @@ Closing a tab with unsaved annotations / mirroring / colors asks for confirmatio
 - Frontend: React 18 + TypeScript (strict) + Vite + Zustand (state) + d3-zoom / d3-selection + SVG rendering
 - Desktop shell: Tauri 2 (Rust) — native file dialogs, file association, `open-file` event
 - Parsers: `fast-xml-parser` (recPhyloXML) + custom NHX / Newick parser
-- Layout: six-pass pipeline (species placement → gene embedding → transfer arcs → optimisation)
+- Layout: a six-step process (species placement → gene placement → transfer arcs → optimisation)
 - Export: `jspdf` + `svg2pdf.js` (PDF), native SVG / PNG serialisation, custom interactive HTML export
 - Tests: Vitest (covers parsers, layout, statistics, checks, session, …)
 
@@ -767,7 +767,7 @@ The Glyph column is the mark the interactive canvas draws for that event type, n
 
 ### C. Session file fields
 
-`version` (the session schema marker — v2 in this build), `fileName`, `xml`, `sourceFiles` (the full file list of a merged document), `nestedName` / `nestedXml`, `compareName` / `compareXml`, `layoutOptions`, `renderOptions`, `themeId`, `swapped`, `nestedSwapped`, `compareSwapped` / `compareCollapsed` / `compareGeneColors` (the compare pane's own state, v2), `collapsed`, `geneColors`, `annotations`, `labelOverrides`, `labelOverridesById` (renames keyed by node id, v2), `tabs` (a snapshot of every other open tab, each with its own `layoutOptions` / `renderOptions`, v2), `activeTabIndex`, and the search/filter criteria `searchQuery`, `searchRegex`, `onlyMatches` (v2), `eventFilter`, `familyFilter`, `confidenceMin`, `confidenceMax`. The per-canvas zoom/pan camera is not part of the file.
+`version` (the format version of the file — 2 in this build), `fileName`, `xml`, `sourceFiles` (the full file list of a merged document), `nestedName` / `nestedXml`, `compareName` / `compareXml`, `layoutOptions`, `renderOptions`, `themeId`, `swapped`, `nestedSwapped`, `compareSwapped` / `compareCollapsed` / `compareGeneColors` (the compare pane's own state, v2), `collapsed`, `geneColors`, `annotations`, `labelOverrides`, `labelOverridesById` (renames keyed by node id, v2), `tabs` (a snapshot of every other open tab, each with its own `layoutOptions` / `renderOptions`, v2), `activeTabIndex`, and the search/filter criteria `searchQuery`, `searchRegex`, `onlyMatches` (v2), `eventFilter`, `familyFilter`, `confidenceMin`, `confidenceMax`. The per-canvas zoom/pan camera is not part of the file.
 
 ### D. Practical ceilings
 
@@ -776,17 +776,17 @@ These are hard limits in the code, not configuration suggestions; hitting one pr
 | Limit | Value | Where it applies | Behaviour when exceeded |
 |---|---:|---|---|
 | Maximum file size opened | 64 MiB | native open dialog and OS-association open | the file is refused with a message naming the limit |
-| Clade nesting depth | 1,000 | recPhyloXML, NHX and Newick readers | parse aborts with a "nested too deep" error instead of a stack overflow |
-| Newick nodes per file | 2,000,000 | Newick reader | parse aborts with an error |
-| Newick trees per file | 100,000 | Newick reader | parse aborts with an error |
-| Remembered dialog paths | 256 | desktop shell | the oldest grant is dropped |
-| Crossing-optimizer candidates | 256 per sweep | layout heuristic | only the 256 smallest transfer-involved subtrees are tried |
-| Crossing-optimizer sweeps | 8 | layout heuristic | the search stops early if no improvement is found |
-| Undo history | 100 steps | state store | the oldest step is discarded |
+| Clade nesting depth | 1,000 | reading recPhyloXML, NHX and Newick files | parse aborts with a "nested too deep" error instead of a stack overflow |
+| Newick nodes per file | 2,000,000 | reading Newick files | parse aborts with an error |
+| Newick trees per file | 100,000 | reading Newick files | parse aborts with an error |
+| Remembered dialog paths | 256 | desktop version | the oldest remembered path is dropped |
+| Reduce-crossings candidates | 256 per round | Reduce crossings button | only the 256 smallest transfer-involved subtrees are tried |
+| Reduce-crossings rounds | 8 | Reduce crossings button | the search stops early if no improvement is found |
+| Undo history | 100 steps | each open document | the oldest step is discarded |
 | PNG canvas | 16,384 px per edge **and** ≈6.7×10⁷ px total | export | scale is reduced and the effective DPI is reported |
 | Statistics tables | top 25 rows; node table 500 rows | right panel | the per-species and transfer-matrix tables list the 25 largest entries; the node detail table caps at 500 rows with a truncation note; CSV export is not truncated |
-| Viewport culling | above 1,500 gene nodes | canvas | gene elements outside the viewport are not drawn; species tubes, labels and transfer arcs always are |
-| Level of detail | zoom < 0.42× and < 0.16× | canvas | independent of document size: pure event glyphs are dropped below 0.42×; all labels and gene-edge halos drop below 0.16× |
+| Only the visible part is drawn | above 1,500 gene nodes | canvas | gene elements outside the visible area are not drawn; species tubes, labels and transfer arcs always are |
+| Detail at low zoom | zoom < 0.42× and < 0.16× | canvas | independent of document size: event glyphs are no longer drawn below 0.42×; all labels and gene-edge halos drop below 0.16× |
 
 ---
 
