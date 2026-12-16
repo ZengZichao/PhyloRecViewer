@@ -8,7 +8,8 @@ name: Release
 #    Release, attaches the installers, and prints the release URL. Review the
 #    assets, then edit the release and press "Publish" (see CONTRIBUTING.md).
 #    The built-in GITHUB_TOKEN (contents: write) is sufficient; no repository
-#    secrets are required.
+#    secrets are required. The draft is created once, by `create_release`, and
+#    the three platform jobs upload into it by id.
 #  * Manual run          ->  builds the same bundles and uploads them as
 #    workflow artifacts (no release, no tag). This is what to run to validate a
 #    pull request that touches packaging, Tauri config, or CI.
@@ -104,10 +105,80 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # Tag push: same builds, published as a draft release for human review.
+  # Tag push, step 1: create the ONE draft release the three builds upload to.
+  #
+  # `tauri-action` creates a release only when it cannot find one for the tag,
+  # and it looks first and creates second. Three matrix jobs that start together
+  # can all look before any of them creates, so the losers hit GitHub's
+  # "already_exists" validation error (or, on a draft, leave a second draft
+  # behind). Creating the draft once here and handing its id to the builds makes
+  # the upload idempotent: a re-run reuses the release found by this job.
+  # ---------------------------------------------------------------------------
+  create_release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    name: Create draft release
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.ensure_release.outputs.release_id }}
+    steps:
+      - name: Ensure one draft release exists for the tag
+        id: ensure_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          # Draft releases are not returned by the by-tag endpoint, so search the
+          # release list; this also finds a release left by an earlier run.
+          find_release_id() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"$TAG\") | .id" \
+              > "$RUNNER_TEMP/release-ids.txt"
+            head -n 1 "$RUNNER_TEMP/release-ids.txt"
+          }
+
+          release_id="$(find_release_id)"
+          if [ -z "$release_id" ]; then
+            # Tags carrying a suffix (for example an -rc.1 pre-release) are
+            # marked as pre-releases, exactly as the per-platform job used to.
+            prerelease=false
+            case "$TAG" in
+              *-*) prerelease=true ;;
+            esac
+
+            printf '%s\n' \
+              'See the assets below for macOS / Windows / Linux installers.' \
+              '' \
+              'Installers are unsigned: on macOS right-click → Open the first time' \
+              '(Gatekeeper), and on Linux install the `.deb` with' \
+              '`sudo apt install ./PhyloRecViewer_*.deb` or make the `.AppImage`' \
+              'executable.' \
+              > "$RUNNER_TEMP/release-notes.md"
+
+            release_id="$(
+              gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+                -f tag_name="$TAG" \
+                -f name="PhyloRecViewer $TAG" \
+                -f body="$(cat "$RUNNER_TEMP/release-notes.md")" \
+                -F draft=true \
+                -F prerelease="$prerelease" \
+                --jq .id
+            )"
+          fi
+
+          test -n "$release_id"
+          echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # Tag push, step 2: same builds, uploaded into the draft release above.
   # ---------------------------------------------------------------------------
   release:
     if: startsWith(github.ref, 'refs/tags/v')
+    needs: create_release
     name: Draft release (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
@@ -152,17 +223,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: src-tauri
+          # Upload into the release `create_release` made (or reused) instead of
+          # letting each platform job create one itself. `tagName` stays because
+          # tauri-action uses it when it writes the updater JSON asset.
+          releaseId: ${{ needs.create_release.outputs.release_id }}
           tagName: ${{ github.ref_name }}
-          releaseName: "PhyloRecViewer ${{ github.ref_name }}"
-          releaseBody: |
-            See the assets below for macOS / Windows / Linux installers.
-
-            Installers are unsigned: on macOS right-click → Open the first time
-            (Gatekeeper), and on Linux install the `.deb` with
-            `sudo apt install ./PhyloRecViewer_*.deb` or make the `.AppImage`
-            executable.
-          releaseDraft: true
-          # Tags carrying a suffix (for example an -rc.1 pre-release) are marked
-          # as pre-releases automatically.
-          prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ startsWith(matrix.platform, 'macos') && '--target universal-apple-darwin' || '' }}

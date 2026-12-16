@@ -331,30 +331,96 @@ fn write_granted(grants: &PathGrants, path: &Path, bytes: &[u8]) -> Result<(), S
     write_atomic(path, bytes)
 }
 
+/// Permission bits of the file a save is about to replace, or `None` when the
+/// target does not exist yet (then the process umask decides, as it does for
+/// every other new file).
+#[cfg(unix)]
+fn existing_mode(path: &Path) -> Option<u32> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path)
+        .ok()
+        .map(|m| m.permissions().mode() & 0o777)
+}
+
+/// A temp-file name for one save, next to its target. The process id separates
+/// applications, the wall clock separates runs whose process id was reused after
+/// a crash, and the counter separates two saves inside one process. `create_new`
+/// still refuses a name that happens to exist (a leftover `*.tmp-*` of an older
+/// build), so a save never clobbers another one.
+fn temp_sibling(path: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now();
+    let since_epoch = now.duration_since(UNIX_EPOCH).unwrap_or_default();
+    let stamp = since_epoch.as_nanos();
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(format!(
+        ".tmp-{}-{}-{}",
+        std::process::id(),
+        stamp,
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    PathBuf::from(tmp)
+}
+
+/// Flush the directory a rename just happened in, so the new name is durable
+/// too — the file contents are already synced before the rename, but the
+/// directory entry itself would otherwise only be written back eventually.
+/// Unix only: Windows cannot open a directory as a file without extra flags, and
+/// NTFS journals the rename with the data.
+#[cfg(unix)]
+fn sync_parent(path: &Path) {
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if let Ok(dir) = std::fs::File::open(parent) {
+        let _ = dir.sync_all();
+    }
+}
+
 /// Atomically write `bytes` to `path`: create a sibling temp file, write, fsync,
 /// then rename over the target. Any failure after the temp file is created
 /// removes it, so we never leave a stray `*.tmp-*` behind on a full disk or a
 /// permission error, and `sync_all` flushes data before the rename so a
 /// power loss cannot leave a truncated 0-byte overwrite.
+///
+/// Permissions: an existing target keeps the mode it already has, so re-saving a
+/// private file does not widen it to group/other readable. A new target is
+/// created as `0o666` narrowed by the process umask — the same rule
+/// `std::fs::write` and editors follow — instead of a hardcoded `0o644`, which
+/// overrode a restrictive umask such as `0o077`.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     validate_save_path(path)?;
-    let mut tmp = path.as_os_str().to_os_string();
-    tmp.push(format!(".tmp-{}", std::process::id()));
-    let tmp = PathBuf::from(tmp);
+    #[cfg(unix)]
+    let target_mode = existing_mode(path);
+    let tmp = temp_sibling(path);
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        // 0o644 so exported figures/sessions remain group/other readable in
-        // shared directories and pipelines.
-        opts.mode(0o644);
+        // 0o666 without the umask override the old literal 0o644 applied: a
+        // default umask 0o022 still yields 0o644, a restrictive 0o077 yields a
+        // private 0o600 file that only the owner can read.
+        opts.mode(0o666);
     }
     let mut file = opts.open(&tmp).map_err(|e| e.to_string())?;
     if let Err(e) = std::io::Write::write_all(&mut file, bytes) {
         drop(file);
         let _ = std::fs::remove_file(&tmp);
         return Err(e.to_string());
+    }
+    // Restore the replaced file's mode before the rename and before the fsync, so
+    // the inode that becomes visible at `path` already carries it. Best effort: a
+    // failure leaves the umask-derived mode, and aborting here would throw away a
+    // save that otherwise succeeded.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Some(mode) = target_mode {
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode));
+        }
     }
     if let Err(e) = file.sync_all() {
         drop(file);
@@ -365,6 +431,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.to_string());
+    }
+    #[cfg(unix)]
+    {
+        sync_parent(path);
     }
     Ok(())
 }
@@ -679,6 +749,13 @@ mod tests {
         dir
     }
 
+    /// Permission bits of a file, for the mode assertions below.
+    #[cfg(unix)]
+    fn mode_of(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
     #[test]
     fn open_extension_matching_is_case_insensitive() {
         assert!(is_open_extension("/tmp/a.recphyloxml"));
@@ -765,6 +842,31 @@ mod tests {
         assert_eq!(std::fs::read(&target).unwrap(), b"v2");
         // A sibling the dialog never issued stays unwritable.
         assert!(write_granted(&grants, &dir.join("other.png"), b"x").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_atomic_keeps_the_mode_and_leaves_no_temp_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch_dir("mode");
+        let grants = PathGrants::default();
+        let target = dir.join("figure.svg");
+        assert!(grants.grant(&target));
+        write_granted(&grants, &target, b"v1").unwrap();
+        // A new file gets the mode a plain `std::fs::write` would give it: 0o666
+        // narrowed by the process umask, not a literal 0o644 that ignores the
+        // umask.
+        let plain = dir.join("plain.txt");
+        std::fs::write(&plain, b"x").unwrap();
+        assert_eq!(mode_of(&target), mode_of(&plain));
+        // Overwriting keeps the mode the owner gave the file instead of widening
+        // it back to 0o644.
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        write_granted(&grants, &target, b"v2").unwrap();
+        assert_eq!(mode_of(&target), 0o600);
+        assert_eq!(std::fs::read(&target).unwrap(), b"v2");
+        // The temp file is renamed away, never left next to the export.
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
     }
 
     #[test]
