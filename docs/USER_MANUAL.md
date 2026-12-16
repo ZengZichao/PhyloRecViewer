@@ -251,7 +251,8 @@ Once loaded the menu item becomes **"Compare: <filename>"** with a close icon (a
 
 - **＋** at the right end of the tab bar: new blank tab.
 - Click a tab to switch; each tab independently stores its own file, mirroring, collapses, family colors, annotations, renames, search criteria, and undo history.
-- Hovering a tab reveals its close button. If the document holds unsaved edits (annotations, mirroring, colors, renames, …), a confirmation appears before an unsaved document is closed; closing the last tab resets it to blank rather than quitting.
+- Hovering a tab reveals its close button. If the document holds unsaved edits (annotations, mirroring, colors, renames, …), a confirmation appears before it is closed — from **any** close route: the tab's × button, its context menu, `Delete`, `⌘W` / `Ctrl+W` and **File → Close tab**. Closing the last tab resets it to blank rather than quitting, and that reset also asks first when the tab has unsaved edits.
+- Renaming a tab (context menu → Rename) changes only the name shown in the tab bar, the pane header and the default export name. Everything tied to the nodes themselves — annotations, collapsed subtrees, per-node renames — stays attached after the session is saved and reopened.
 - Closing the active tab activates an adjacent tab.
 - Keyboard support on the tab bar: `←` / `→` to move, `Home` / `End` for first/last, `Enter` / `Space` to activate.
 
@@ -332,7 +333,7 @@ Two ways to add / edit annotations:
 - **`Shift` + click** a gene node to open the annotation editor directly; or
 - click the floating-toolbar **pencil button to enter annotation mode** (it highlights), then **click** any gene node to annotate. Click the pencil button again to leave the mode.
 
-In the editor: type text, pick a color, then **Save** (or `⌘Enter`); the node is drawn with a **colored ring + text**. You can also **Remove** or **Cancel** (`Esc`). Saved annotations are managed centrally in the right panel's **Annotations** tab (see 7.5) and stored in the session file (see [Section 10](#10-session-save--load)).
+In the editor: type text, pick a color, then **Save** (or `⌘Enter`); the node is drawn with a **colored ring + text**. You can also **Remove** or **Cancel** (`Esc`). The note may span **several lines** (press `Enter` inside the field); each line is drawn on its own, and the drawing grows sideways to keep the longest line inside the image. Saved annotations are managed centrally in the right panel's **Annotations** tab (see 7.5) and stored in the session file (see [Section 10](#10-session-save--load)).
 
 ### 5.9 Renaming labels on the canvas
 
@@ -512,18 +513,20 @@ The **Export** menu (disabled while empty; `⌘E` / `Ctrl+E` exports PNG directl
 
 | Format | Notes |
 |--------|-------|
-| **PNG** | Raster; resolution selectable in the menu: **2× screen size (192 DPI) / 300 / 600 / 1200 / 2400 / 4800 DPI**, good for slides and documents. Oversized drawings are clamped to whichever platform canvas limit bites first — 16,384 px on the longest edge **and** 16,384²/4 ≈ 6.7×10⁷ px in total (for a near-square drawing the area limit binds first, at roughly 8,192 px per side). A message reports the DPI actually used |
+| **PNG** | Raster; resolution selectable in the menu: **2× screen size (192 DPI) / 300 / 600 / 1200 / 2400 / 4800 DPI** (or any custom value from 72 upward — a density below 96 is honoured as a smaller image rather than quietly raised), good for slides and documents. Oversized drawings are clamped to whichever platform canvas limit bites first — 16,384 px on the longest edge **and** 16,384²/4 ≈ 6.7×10⁷ px in total (for a near-square drawing the area limit binds first, at roughly 8,192 px per side). A message reports the DPI actually used |
 | **SVG** | Vector, infinitely scalable; good for further editing |
 | **PDF** | Vector page; good for paper figures |
 | **HTML** | Interactive HTML (keeps zoom / pan / tooltips); shareable offline |
 
 - Nested / compare views export **multiple panes in one image / page**, arranged as on screen (Split stacked, or Side by side when the pane toggle is set).
+- The size shown next to the DPI field is the **whole document's** pixel size — every pane, its title and its legend included — so it matches the file you get.
+- **Background** applies to the figure itself: **White background** also draws the label halos and hollow glyph centres white (they used to stay dark over a white page), and **Transparent background** removes the pane background entirely, in PNG, PDF and HTML alike.
 - The default file name is the source file name without extension (special characters replaced by `_`), e.g. `myfile.png`.
 - While exporting, the menu shows "Export…"; an "Exported" message confirms success, "Export failed" reports errors.
 
 ### 9.2 Data
 
-- **NHX (extended dialect)…**: this item in the Export menu's Data section writes the current reconciliation as NHX-annotated gene trees (NHX is Newick carrying `[&&NHX]` event annotations — the menu has no separate Newick item), saved as `<filename>.nhx`. NHX is an **extended event format** of this app, not a universal exchange format: the export writes **all transfer arrivals** (`TB=`, further arrivals on the same node as `TB2=`, `TB3=` and so on, with no upper limit), `timeSlice` (`TS=`) and event confidence (`CN=`) **of the terminal event**, node support (`B=`), and the branch length both as the standard Newick `:length` and a redundant `BL=` tag; where a node has no species of its own, its `S=` tag is taken from the nearest ancestor that has one. A time slice or confidence attached to a transfer **arrival** has no place in this dialect and is not written. It also loses the **species tree itself** (NHX rebuilds it from `S=` tags), **species branch lengths**, **gene-tree names**, and **species never sampled by any gene tree**.
+- **NHX (extended dialect)…**: this item in the Export menu's Data section writes the current reconciliation as NHX-annotated gene trees (NHX is Newick carrying `[&&NHX]` event annotations — the menu has no separate Newick item), saved as `<filename>.nhx`. It is unavailable when the document holds no gene tree, because NHX describes a gene tree and there would be nothing to write. NHX is an **extended event format** of this app, not a universal exchange format: the export writes **all transfer arrivals** (`TB=`, further arrivals on the same node as `TB2=`, `TB3=` and so on, with no upper limit), `timeSlice` (`TS=`) and event confidence (`CN=`) **of the terminal event**, node support (`B=`), and the branch length both as the standard Newick `:length` and a redundant `BL=` tag; where an **internal** node has no species of its own, its `S=` tag is taken from the nearest ancestor that has one. A **leaf** without a species keeps `S=?` (unknown) instead of inheriting one, and a transfer whose donor is not stated keeps an unknown donor — both stay unstated when the file is opened again, rather than being invented. A species name that is itself wrapped in quotes survives the round trip. A time slice or confidence attached to a transfer **arrival** has no place in this dialect and is not written. It also loses the **species tree itself** (NHX rebuilds it from `S=` tags), **species branch lengths**, **gene-tree names**, the **kind** of each support value (bootstrap, posterior or aLRT is stored as a bare number and read back as untyped), the **name of an unnamed species clade** (written under an internal placeholder), and **species never sampled by any gene tree**. The "This NHX file will not include:" list states every one of them for the document at hand before you choose **Export NHX anyway**.
 - **recPhyloXML (full export, re-readable)**: the command-line tool writes the reconciliation back as recPhyloXML with the species tree (including branch lengths), every event, multiple `transferBack` arrivals, `timeSlice` and confidence intact (`npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`; the command line also exports SVG / HTML / NHX and writes stats / checks reports — see [Section 18](#18-known-limitations) for what it does not export).
 
 > Desktop builds use the native save dialog; the browser build downloads to the default downloads folder.
@@ -534,15 +537,18 @@ The **Export** menu (disabled while empty; `⌘E` / `Ctrl+E` exports PNG directl
 
 **File → Save session as…** (`⌘S` / `Ctrl+S`) writes the current session as `.rpvsession.json`; **File → Open session…** restores one.
 
-The session is plain JSON (it records a format version in its `version` field — this build writes **version 2**) and captures:
+The session is plain JSON (it records a format version in its `version` field — this build writes **version 3**) and captures:
 
-- the source file content (`xml`) plus the nested / comparison sources and their names
+- the source file content (`xml`) plus the nested / comparison sources and their names, and the **species tree you loaded separately** (Load species tree), so a leaf-only NHX gene tree still parses after a restore
+- the **parse-time name of each document** (`idSeed`), kept apart from its display title: a tab renamed after the session was written reopens with its annotations, collapses and per-node renames still attached
 - for a merged document, the **full list of source files** (`sourceFiles`), so a merge can be rebuilt exactly — menu load and startup recovery share one restore path, so every merged gene family comes back
 - all layout parameters, render parameters, theme — and, since version 2, **each background tab keeps its own layout / style options**
 - species-mirror sets (main, nested **and compare** canvases stored separately), collapse sets — including the compare pane's own mirror, collapse and family-colour state
 - per-gene-tree colors, per-node annotations, and label renames — by label text **and by node id**, so one of several same-named labels can be renamed alone
 - the current **search & filter criteria** (the search text, the regex switch, the event filter, the gene-family filter, the confidence range and the show-only-matches flag)
-- **snapshots of every other open tab** and which of them is active, so saving and reloading restores the whole session, not just the active document
+- **snapshots of every other open tab** — each with its own layout / style options and the name its node ids were derived from — and which of them is active, so saving and reloading restores the whole session, not just the active document
+
+**Saving with a blank tab in front**: **Save session** writes the whole workspace, so it stays available (and `⌘S` keeps working) when the front tab is blank but other tabs hold documents; only a workspace with no document at all reports "There is no document to save in this session yet." A successful save marks **every** tab it wrote clean, so the unsaved-edit dot and the close confirmation do not keep reappearing for tabs that are already on disk.
 
 **What is not saved**: the zoom/pan camera of each canvas is deliberately not part of the session (nor of the autosave) — restored views re-fit to the content, and only layout / style / mirror / collapse state is restored.
 
@@ -637,6 +643,10 @@ The format is auto-detected; no manual selection needed:
 **NHX tag dialect**: the app reads `S=` (the species a node lives in — `SP=` is accepted as an alias), `D=` (duplication), `L=` (loss), `BO=` (transfer donor), `BC=` (bifurcation donor), `TB=` (transfer arrival; the exporter numbers further arrivals on the same node `TB2=`, `TB3=` and so on, without an upper limit, and the app reads them all), `TS=` (time slice), `CN=` (event confidence), `B=` (clade support) and `BL=` (gene-tree branch length, redundant with the standard Newick `:length`). A node carrying no event tag falls back to extant gene / speciation by structure; when several event tags compete on one node, the recPhyloXML precedence applies (duplication > loss > transfer donor > bifurcation donor) and a warning names the conflict. Any other tag key stays in the file but is ignored when the file is read, and a warning lists the ignored key names, so the loss is never silent.
 
 **Multi-file merge**: see 4.2 — gene families merge against the first file's species tree; missing species are reported as warnings.
+
+**Unnamed clades**: a species clade with no `<name>` is shown with the empty mark `—` and is written back as an unnamed clade (`<name/>` in recPhyloXML). The internal key that keeps such clades apart inside the app never appears in the interface or in an export.
+
+**Encoding**: files must be UTF-8. A file whose bytes cannot be decoded as UTF-8 (including a single stray Latin-1 byte in a taxon name, anywhere in the file) opens with a warning that explains what was found and how to re-save it, instead of silently showing `�` in place of the affected letters.
 
 **Desktop file association**: after installation, double-clicking `.recphyloxml` / `.recphylo` or `.nhx` / `.nwk` / `.newick` opens them in PhyloRecViewer (see 4.4).
 

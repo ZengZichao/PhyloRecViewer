@@ -8,11 +8,12 @@
  * transfers and losses as ordinary tips, so this dialect is NOT a universal
  * exchange format. recPhyloXML is the app's full-fidelity export - the export menu
  * offers it first, and the NHX item discloses what a given document would lose.
- *   S=<species>          species
+ *   S=<species>          species (`S=?` when the node has none)
  *   D=Y|N                duplication
  *   L=Y                  gene loss
  *   BO=Y / BC=Y          branching-out / bifurcation-out transfer donor
- *   TB=<donor>|<recipient>   first transfer-back arrival (TB2…TBn: further ones)
+ *   TB=<donor>|<recipient>   first transfer-back arrival (TB2…TBn: further ones;
+ *                        `?` marks a donor/recipient the input does not state)
  *   TS=<n> / CN=<n>      terminal-event timeSlice / confidence
  *   BL=<number>          gene-tree branch length (redundant with :length)
  * A node without any event tag falls back to leaf / speciation by structure.
@@ -22,6 +23,7 @@
  * conflict.
  */
 import type { GeneNode, Reconciliation } from "../model/types";
+import { resolveDonor } from "../model/transfers";
 import { encodeNhxValue } from "../parser/newick";
 
 /** Characters that must not appear bare in a Newick label. */
@@ -35,14 +37,20 @@ function safeLabel(name: string): string {
 }
 
 /**
- * Resolve the species an NHX `S=` tag is written from. NHX re-import requires
- * EVERY internal node to carry `S=` (that is how the species tree is
- * reconstructed), so a node whose model species is empty falls back to its
- * parent's species - the vertical-inheritance reading - instead of emitting a
- * file this app itself could not open.
+ * Resolve the species an NHX `S=` tag is written from.
+ *
+ * NHX re-import requires EVERY internal node to carry `S=` (that is how the
+ * species tree is reconstructed), so an INTERNAL node whose model species is
+ * empty falls back to its parent's species - the vertical-inheritance reading.
+ *
+ * A LEAF is different: its species is data, and inheriting it would invent a
+ * placement the input never stated. An exported `x[&&NHX:S=R]` reads back as
+ * "x sits in R", silently turning an unplaced tip into a real placement. Leaves
+ * therefore keep "no species", which the dialect writes as the `?` placeholder.
  */
 function speciesTagFor(node: GeneNode): string | null {
   if (node.speciesId) return node.speciesId;
+  if (node.children.length === 0) return null;
   let p = node.parent;
   while (p) {
     if (p.speciesId) return p.speciesId;
@@ -51,6 +59,24 @@ function speciesTagFor(node: GeneNode): string | null {
   return null;
 }
 
+/**
+ * Encode a species value for `S=`.
+ *
+ * `parser/nhx.ts` strips ONE pair of wrapping quotes from a species value, which
+ * is what lets third-party writers spell `S="E. coli"`. A species literally
+ * named `"A"` - quotes and all - must therefore be written quoted AND escaped,
+ * or the reader's unquoting turns it into `A`.
+ */
+function speciesValue(v: string): string {
+  const encoded = encodeNhxValue(v);
+  if (!/^["']/.test(encoded) && !/["']$/.test(encoded)) return encoded;
+  return `"${encoded.replace(/"/g, '\\"').replace(/'/g, "\\'")}"`;
+}
+
+/** The `?` placeholder `parser/nhx.ts` reads back as "absent" (GLOSSARY row 36:
+ *  never a visible empty mark, only a machine-readable one inside a file). */
+const ABSENT = "?";
+
 function nodeToNhx(node: GeneNode): string {
   const children = node.children.length
     ? "(" + node.children.map(nodeToNhx).join(",") + ")"
@@ -58,7 +84,10 @@ function nodeToNhx(node: GeneNode): string {
   const label = safeLabel(node.endEvent.geneName || node.name || "");
   const tags: string[] = [];
   const species = speciesTagFor(node);
-  if (species) tags.push(`S=${encodeNhxValue(species)}`);
+  // An unknown species is written as the `?` placeholder rather than guessed:
+  // the reader maps it back to "no species", so the node stays unplaced instead
+  // of being silently moved into an ancestor's species.
+  tags.push(`S=${species ? speciesValue(species) : ABSENT}`);
   const type = node.endEvent.type;
   tags.push(`D=${type === "duplication" ? "Y" : "N"}`);
   if (type === "loss") tags.push("L=Y");
@@ -69,9 +98,20 @@ function nodeToNhx(node: GeneNode): string {
   // and recipient are encoded SEPARATELY and joined with a bare `|`, so a
   // species value containing a pipe cannot corrupt the donor/recipient split.
   const arrivals = node.events.filter((e) => e.type === "transferBack");
+  // The donor lineage is the `branchingOut` above the arrival (see
+  // model/transfers.ts, the single donor rule): recPhyloXML files name it on the
+  // departure node, not on the arrival event, so reading only the event's own
+  // speciesLocation dropped every donor a recPhyloXML document actually states.
+  const resolvedDonor = arrivals.some((a) => !a.speciesLocation) ? resolveDonor(node) : null;
   arrivals.forEach((transferBack, i) => {
-    const donor = transferBack.speciesLocation ?? node.parent?.speciesId ?? "?";
-    const recipient = transferBack.destinationSpecies ?? node.speciesId ?? "?";
+    // A donor the input never states stays unknown: writing the parent's species
+    // defined a donor the file did not have, and the re-import then showed a
+    // transfer that did not exist.
+    const structuralDonor = resolvedDonor
+      ? resolvedDonor.speciesId || resolvedDonor.endEvent.speciesLocation || ""
+      : "";
+    const donor = transferBack.speciesLocation ?? (structuralDonor || ABSENT);
+    const recipient = transferBack.destinationSpecies ?? node.speciesId ?? ABSENT;
     tags.push(
       `${i === 0 ? "TB" : `TB${i + 1}`}=${encodeNhxValue(donor)}|${encodeNhxValue(recipient)}`,
     );
@@ -88,8 +128,17 @@ function nodeToNhx(node: GeneNode): string {
   return `${children}${label}[&&NHX:${tags.join(":")}]${lengthSuffix}`;
 }
 
-/** Serialize every gene tree of a reconciliation to one NHX line each. */
+/** Serialize every gene tree of a reconciliation to one NHX line each.
+ *
+ *  Throws when the document holds no gene tree at all: the old code emitted a
+ *  bare newline, which "saved" an empty file that could not be opened again.
+ *  A document without a gene tree has nothing NHX can express. */
 export function reconToNhx(recon: Reconciliation): string {
+  if (recon.geneTrees.length === 0) {
+    throw new Error(
+      "This document contains no gene tree, so there is nothing to write as NHX. Open a document with a reconciled gene tree, or export the species tree separately.",
+    );
+  }
   return (
     recon.geneTrees.map((t) => `${nodeToNhx(t.root)};`).join("\n") + "\n"
   );

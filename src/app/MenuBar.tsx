@@ -13,6 +13,7 @@ import {
   sceneToInteractiveHtml,
   sceneToSvgString,
   buildDocSvg,
+  estimateDocSize,
   type ExportDoc,
   type ExportLegendConfig,
 } from "../export/exporters";
@@ -32,6 +33,7 @@ import { samples } from "../samples";
 import { useStore } from "../state/store";
 import { restoreSessionData, sessionDataOfStore } from "../state/autosave";
 import { useGlobalShortcuts, isTextInput, useFocusTrap, usePresence } from "./hooks";
+import { requestCloseTab } from "./closeRequest";
 import { Icon } from "./Icon";
 import { baseName } from "./export-names";
 import { APP_CITATION, APP_NAME, APP_VERSION } from "../version";
@@ -57,6 +59,10 @@ export interface ExportPane {
   /** Per-node renames (one of several same-named labels). */
   labelOverridesById?: Record<string, string>;
   title?: string;
+  /** Gene-family colours for THIS pane. Compare mode keeps its own colour map,
+   *  so without this both panes (and the shared legend) used the primary map and
+   *  the second pane's families were drawn in the first pane's colours. */
+  geneColors?: Record<number, string>;
 }
 
 /**
@@ -297,9 +303,12 @@ export function MenuBar({
   const setPngDpi = useStore((s) => s.setPngDpi);
   const showToast = useStore((s) => s.showToast);
   const newDocument = useStore((s) => s.newDocument);
-  const closeTab = useStore((s) => s.closeTab);
-  const tabs = useStore((s) => s.tabs);
+  const docs = useStore((s) => s.docs);
   const activeTabId = useStore((s) => s.activeTabId);
+  // "Save session" writes the whole workspace, so it is enabled whenever ANY
+  // tab holds a document - not only when the front tab does (a blank front tab
+  // with work behind it used to grey the item out and drop the shortcut).
+  const hasAnyDocument = !!recon || Object.values(docs).some((d) => !!d.xml);
   const externalSpeciesTree = useStore((s) => s.externalSpeciesTree);
   const setExternalSpeciesTree = useStore((s) => s.setExternalSpeciesTree);
   const sessionInput = useRef<HTMLInputElement>(null);
@@ -400,7 +409,12 @@ export function MenuBar({
   const saveSession = async () => {
     // One builder for every session writer, shared with crash recovery.
     const data = sessionDataOfStore();
-    if (!data) return;
+    if (!data) {
+      // Nothing to save is said out loud: a saved-looking no-op is how a user
+      // concludes their workspace was preserved when it was not.
+      showToast(t.sessionNothingToSave, "info");
+      return;
+    }
     const text = serializeSession(data);
     const name = `${baseName(data.fileName, t.exportDefaultStem)}.rpvsession.json`;
     if (isTauri()) {
@@ -410,7 +424,7 @@ export function MenuBar({
           showToast(`${t.savedToast}: ${name}`, "success");
           // Saving IS the clean baseline: the dirty dot and the close
           // confirmation must not keep firing after a successful save.
-          useStore.getState().markDocClean();
+          useStore.getState().markWorkspaceClean();
         }
         return;
       } catch {
@@ -424,7 +438,7 @@ export function MenuBar({
     document.body.appendChild(a); // required: an unattached anchor does not
     a.click(); // download in Firefox / Safari
     a.remove();
-    useStore.getState().markDocClean();
+    useStore.getState().markWorkspaceClean();
     showToast(`${t.savedToast}: ${name}`, "success");
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -445,7 +459,7 @@ export function MenuBar({
   /** Legend config for ONE pane, derived from that pane's own reconciliation:
    *  in nested/compare splits the panes describe different reconciliations, so
    *  a single shared legend would mislabel the second pane's families. */
-  const legendFor = (result: LayoutResult): ExportLegendConfig | null =>
+  const legendFor = (result: LayoutResult, colors: Record<number, string>): ExportLegendConfig | null =>
     showLegend
       ? {
           // Only the group titles and the family chips are passed: the event
@@ -455,7 +469,7 @@ export function MenuBar({
           familiesTitle: t.geneFamilies,
           families: result.reconciliation.geneTrees.map((gt) => ({
             name: gt.name || `${t.geneTree} ${gt.index + 1}`,
-            color: geneColors[gt.index] ?? geneColor(themes[resolvedThemeId], gt.index),
+            color: colors[gt.index] ?? geneColor(themes[resolvedThemeId], gt.index),
           })),
         }
       : null;
@@ -477,14 +491,14 @@ export function MenuBar({
       panes: panes.map((p) => ({
         result: p.result,
         options: renderOptions,
-        geneColors,
+        geneColors: p.geneColors ?? geneColors,
         annotations,
         highlight: p.highlight,
         hideOutside: p.hideOutside ?? null,
         labelOverrides: p.labelOverrides,
         labelOverridesById: p.labelOverridesById,
         title: p.title,
-        legend: legendFor(p.result),
+        legend: legendFor(p.result, p.geneColors ?? geneColors),
       })),
     };
   };
@@ -640,7 +654,16 @@ export function MenuBar({
 
   const exportNhxConfirmed = async () => {
     if (!recon) return;
-    const text = reconToNhx(recon);
+    let text: string;
+    try {
+      text = reconToNhx(recon);
+    } catch (e) {
+      // A document without a gene tree has nothing NHX can express; the menu
+      // item is disabled for it, and this keeps any other path (a stale menu, a
+      // keyboard route) from writing an empty file or failing silently.
+      showToast(e instanceof Error ? e.message : String(e), "error");
+      return;
+    }
     const name = `${baseName(fileName, t.exportDefaultStem)}.nhx`;
     await downloadText(name, text, "nhx", "text/plain");
   };
@@ -659,14 +682,14 @@ export function MenuBar({
     saveSession,
     doExport,
     canExport: panes.length > 0,
-    closeActive: () => closeTab(activeTabId),
+    closeActive: () => requestCloseTab(activeTabId),
   });
   actionsRef.current = {
     onOpenClick,
     saveSession,
     doExport,
     canExport: panes.length > 0,
-    closeActive: () => closeTab(activeTabId),
+    closeActive: () => requestCloseTab(activeTabId),
   };
   useGlobalShortcuts((e) => {
     if (isTextInput(e)) return;
@@ -696,13 +719,13 @@ export function MenuBar({
 
   // Pixel-size estimate for the current PNG DPI, so "600" stops being an
   // abstract multiplier: the user sees the output dimensions before exporting.
+  // It must describe the DOCUMENT that will be written - every pane, every
+  // legend, every title - not the first pane plus a fixed margin.
   const pixelEstimate = (() => {
     if (panes.length === 0) return null;
-    const p = panes[0].result;
+    const { width, height } = estimateDocSize(buildDoc());
     const scale = pngDpi / 96;
-    const w = Math.ceil((p.width + 36) * scale);
-    const h = Math.ceil((p.height + 36) * scale);
-    return `${w}×${h}`;
+    return `${Math.ceil(width * scale)}×${Math.ceil(height * scale)}`;
   })();
 
   const pasteTree = async () => {
@@ -750,7 +773,11 @@ export function MenuBar({
                 </button>
               ))}
               <div className="menu-divider" />
-              <button className="menu-item" disabled={!(panes.length > 0)} onClick={() => { close(); void saveSession(); }}>
+              <button
+                className="menu-item"
+                disabled={!hasAnyDocument}
+                onClick={() => { close(); void saveSession(); }}
+              >
                 {t.saveSessionAs}
                 <span className="menu-shortcut">{modKey}+S</span>
               </button>
@@ -759,8 +786,7 @@ export function MenuBar({
               </button>
               <button
                 className="menu-item"
-                disabled={tabs.length <= 1}
-                onClick={() => { close(); closeTab(activeTabId); }}
+                onClick={() => { close(); requestCloseTab(activeTabId); }}
               >
                 {t.closeTabMenu}
                 <span className="menu-shortcut">{modKey}+W</span>
@@ -919,7 +945,7 @@ export function MenuBar({
               </button>
               <button
                 className="menu-item"
-                disabled={!recon}
+                disabled={!recon || recon.geneTrees.length === 0}
                 onClick={() => {
                   close();
                   if (!recon) return;

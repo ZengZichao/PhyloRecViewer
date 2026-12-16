@@ -3,6 +3,7 @@ import { useT } from "../i18n";
 import { samples } from "../samples";
 import { isDocDirty, useStore } from "../state/store";
 import { Icon } from "./Icon";
+import { requestCloseTab } from "./closeRequest";
 
 /** Horizontal bar of open document tabs, with per-tab close and a "+" button.
  *  Tabs holding unsaved user work (annotations / swaps / colors / overlays)
@@ -18,7 +19,6 @@ export function TabBar() {
   const tabs = useStore((s) => s.tabs);
   const activeId = useStore((s) => s.activeTabId);
   const switchTab = useStore((s) => s.switchTab);
-  const closeTab = useStore((s) => s.closeTab);
   const newTab = useStore((s) => s.newTab);
   const docs = useStore((s) => s.docs);
   // Atomic selectors: zustand compares snapshots with Object.is, so selecting
@@ -53,14 +53,9 @@ export function TabBar() {
   };
 
   const requestClose = (id: string) => {
-    // Confirm only for the active document (its live state is dirty); stashed
-    // tabs are read from `docs`.
-    const dirty =
-      id === activeId
-        ? isDocDirty(activeDoc)
-        : isDocDirty(docs[id] ?? { editSeq: 0, savedSeq: 0 });
-    if (dirty && !window.confirm(`${t.closeConfirmTitle}\n\n${t.closeConfirmBody}`)) return;
-    closeTab(id);
+    // One shared close path (closeRequest.ts) so the × button, the context
+    // menu, Delete, ⌘/Ctrl+W and the File menu all ask the same question.
+    requestCloseTab(id);
   };
 
   // Context-menu state: close others / close all / rename.

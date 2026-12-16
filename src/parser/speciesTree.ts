@@ -40,6 +40,9 @@ export function parseSpeciesTree(text: string, nsSeq = 0): SpeciesTree {
     const node: SpeciesNode = {
       id: `sx${nsSeq}_${counter++}`,
       name,
+      // An unnamed clade gets an internal key, never a taxon name (see
+      // SpeciesNode.synthetic).
+      synthetic: !nd.name,
       children: [],
       parent,
       depth,

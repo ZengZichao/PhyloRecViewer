@@ -451,7 +451,8 @@ function buildSpeciesTree(rootRaw: RawClade, seq: number, warnings: string[]): S
     // shared empty name would make every such clade one species, so gene nodes
     // referencing "" would land on the first clade and the name-keyed mirror
     // set would drag unrelated branches along.
-    const name = str(raw.name) || `␟auto_${counter}`;
+    const declaredName = str(raw.name);
+    const name = declaredName || `␟auto_${counter}`;
     const branchLength = num(raw["@_branch_length"]) ?? num(raw.branch_length);
     if (branchLength != null && branchLength < 0) {
       warnings.push(
@@ -461,6 +462,9 @@ function buildSpeciesTree(rootRaw: RawClade, seq: number, warnings: string[]): S
     const node: SpeciesNode = {
       id: `s${seq}_${counter++}`,
       name,
+      // No <name> element (or an empty one): the string above is an internal
+      // key, not a taxon name. Flagged so nothing shows or exports it.
+      synthetic: !declaredName,
       children: [],
       parent,
       depth,
@@ -612,9 +616,13 @@ function buildGeneNode(
   }
 
   const transferBack = events.find((e) => e.type === "transferBack");
+  // An EMPTY speciesLocation is "no species", not a species literally named "":
+  // `??` kept the empty string and stopped the arrival species from answering,
+  // which left a transferred node with no host at all. The NHX reader treats an
+  // empty `S=` the same way (`||`), so the two formats now agree.
   const speciesId =
-    endEvent.speciesLocation ??
-    transferBack?.destinationSpecies ??
+    endEvent.speciesLocation ||
+    transferBack?.destinationSpecies ||
     "";
 
   // The arrival species is stated twice for a transferred node, and tools do

@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { formatConfidence, useT, type Dict } from "../i18n";
-import { useStore } from "../state/store";
+import { useStore, type PaneId } from "../state/store";
 import { APP_NAME, APP_VERSION } from "../version";
 import type { GeneNode } from "../model/types";
 import { resolveDonor, transferArrivals } from "../model/transfers";
@@ -41,17 +41,17 @@ export function NodeInspector() {
 
   const info = useMemo(() => {
     if (!inspector) return null;
-    const pools: { label: string; recon: typeof recon }[] = [
-      { label: t.scopePrimary, recon },
-      { label: t.paneSymbiontHost, recon: nested },
-      { label: t.paneComparison, recon: compare },
+    const pools: { label: string; pane: PaneId; recon: typeof recon }[] = [
+      { label: t.scopePrimary, pane: "primary", recon },
+      { label: t.paneSymbiontHost, pane: "nested", recon: nested },
+      { label: t.paneComparison, pane: "compare", recon: compare },
     ];
     for (const pool of pools) {
       if (!pool.recon) continue;
       if (inspector.kind === "gene") {
         for (const tree of pool.recon.geneTrees) {
           const g = tree.nodes.find((n) => n.id === inspector.id);
-          if (g) return { pane: pool.label, gene: g, family: tree.name || `${t.geneTree} ${tree.index + 1}`, transfer: null as null | { donor: string; recipient: string } };
+          if (g) return { pane: pool.label, paneId: pool.pane, gene: g, family: tree.name || `${t.geneTree} ${tree.index + 1}`, transfer: null as null | { donor: string; recipient: string } };
         }
       } else {
         // A transfer id names the ARRIVAL node and, after "@", which of that
@@ -68,6 +68,7 @@ export function NodeInspector() {
             if (arr) {
               return {
                 pane: pool.label,
+                paneId: pool.pane,
                 gene: g,
                 family: tree.name ?? `#${tree.index + 1}`,
                 transfer: {
@@ -162,7 +163,7 @@ export function NodeInspector() {
         </p>
       )}
       <div className="ni-actions">
-        <button className="btn ghost" onClick={() => locateGene(g.id)}>
+        <button className="btn ghost" onClick={() => locateGene(g.id, shown.paneId)}>
           {t.inspLocate}
         </button>
         <button

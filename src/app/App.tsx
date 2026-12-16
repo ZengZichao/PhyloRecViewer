@@ -18,6 +18,7 @@ import { restoreAutosave, clearAutosaveSnapshot } from "../state/autosave";
 import { samples } from "../samples";
 import { APP_NAME } from "../version";
 import { Canvas, type ViewSync } from "./Canvas";
+import { labelExtentsFor } from "../render/labelExtents";
 import { AnnotationEditor } from "./AnnotationEditor";
 import { Legend } from "./Legend";
 import { NodeInspector } from "./NodeInspector";
@@ -55,6 +56,7 @@ import { Settings } from "./Settings";
 import { Onboarding } from "./Onboarding";
 import { TooltipProvider } from "./Tooltip";
 import { useGlobalShortcuts, useFocusTrap, isTextInput, useFocusMatches, useFocusMatchesFor } from "./hooks";
+import { requestCloseTab } from "./closeRequest";
 
 export function App() {
   const t = useT();
@@ -91,6 +93,7 @@ export function App() {
   const compareGeneColors = useStore((s) => s.compareGeneColors);
   const labelOverrides = useStore((s) => s.labelOverrides);
   const labelOverridesById = useStore((s) => s.labelOverridesById);
+  const annotations = useStore((s) => s.annotations);
   const onlyMatches = useStore((s) => s.onlyMatches);
   const compareLinked = useStore((s) => s.compareLinked);
   const setCompareLinked = useStore((s) => s.setCompareLinked);
@@ -196,25 +199,50 @@ export function App() {
     savePrefs({ ...prefs, panelWidths: { sidebar: sidebarWidth, right: rightPanelWidth } });
   };
 
+  // How the renderer will draw the tip labels, in the numbers the layout needs
+  // to reserve room for them. Memoised once per document + label style, because
+  // it is recomputed only when a label changes, not on every pan/zoom.
+  const labelExtents = useMemo(
+    () =>
+      recon
+        ? labelExtentsFor(recon, renderOptions, labelOverrides, labelOverridesById, annotations)
+        : null,
+    [recon, renderOptions, labelOverrides, labelOverridesById, annotations],
+  );
+  const nestedExtents = useMemo(
+    () => (nested ? labelExtentsFor(nested, renderOptions, labelOverrides, labelOverridesById) : null),
+    [nested, renderOptions, labelOverrides, labelOverridesById],
+  );
+  const compareExtents = useMemo(
+    () => (compare ? labelExtentsFor(compare, renderOptions, labelOverrides, labelOverridesById) : null),
+    [compare, renderOptions, labelOverrides, labelOverridesById],
+  );
+
   const result = useMemo(
     () =>
-      recon ? layout(recon, layoutOptions, swapped, collapsed, renderOptions.curved) : null,
-    [recon, layoutOptions, swapped, collapsed, renderOptions.curved],
+      recon
+        ? layout(recon, layoutOptions, swapped, collapsed, renderOptions.curved, labelExtents)
+        : null,
+    [recon, layoutOptions, swapped, collapsed, renderOptions.curved, labelExtents],
   );
   const nestedResult = useMemo(
     () =>
       // The nested (host) drawing has no independent collapse UI, so it must NOT
       // reuse the primary document's `collapsed` set: node ids are content-
       // derived, so an identical subtree would collapse in both views.
-      nested ? layout(nested, layoutOptions, nestedSwapped, NO_COLLAPSE, renderOptions.curved) : null,
-    [nested, layoutOptions, nestedSwapped, renderOptions.curved],
+      nested
+        ? layout(nested, layoutOptions, nestedSwapped, NO_COLLAPSE, renderOptions.curved, nestedExtents)
+        : null,
+    [nested, layoutOptions, nestedSwapped, renderOptions.curved, nestedExtents],
   );
   // The compare pane carries its OWN mirror/collapse state: A and B may not
   // even share a topology, and mirroring a branch in B used to rearrange A.
   const compareResult = useMemo(
     () =>
-      compare ? layout(compare, layoutOptions, compareSwapped, compareCollapsed, renderOptions.curved) : null,
-    [compare, layoutOptions, compareSwapped, compareCollapsed, renderOptions.curved],
+      compare
+        ? layout(compare, layoutOptions, compareSwapped, compareCollapsed, renderOptions.curved, compareExtents)
+        : null,
+    [compare, layoutOptions, compareSwapped, compareCollapsed, renderOptions.curved, compareExtents],
   );
   const diff = useMemo(
     () => (recon && compare ? computeDiff(recon, compare) : null),
@@ -224,6 +252,10 @@ export function App() {
   // Shared memoised search/filter computation (deduplicated with RightPanel).
   const { idSet: focusPrimary, matches: focusPrimaryMatches } = useFocusMatches();
   const { idSet: focusNested } = useFocusMatchesFor(nested, recon);
+  // Compare mode has its OWN document, so it needs its own match set: the ids in
+  // `focusPrimary` belong to the primary document and never match a node of the
+  // compared one, which made "show only matches" blank the whole second pane.
+  const { idSet: focusCompare } = useFocusMatchesFor(compare, recon);
 
   // Panes to export (WYSIWYG): both panes in nested/compare split, else one.
   const exportPanes = useMemo<ExportPane[]>(() => {
@@ -232,6 +264,7 @@ export function App() {
     // export too, and user label renames must survive into the exported figure.
     const ho = onlyMatches && focusPrimary ? focusPrimary : null;
     const hoNested = onlyMatches && focusNested ? focusNested : null;
+    const hoCompare = onlyMatches && focusCompare ? focusCompare : null;
     if (nestedResult && nested) {
       return [
         { result, highlight: focusPrimary, hideOutside: ho, labelOverrides, labelOverridesById, title: t.paneGeneSymbiont },
@@ -243,7 +276,7 @@ export function App() {
       const hideB = diffHidden ? null : diff.disagreeB;
       return [
         { result, highlight: hide, hideOutside: ho, labelOverrides, labelOverridesById, title: fileName ?? t.paneTagA },
-        { result: compareResult, highlight: hideB, hideOutside: ho, labelOverrides, labelOverridesById, title: compareName ?? t.paneTagB },
+        { result: compareResult, highlight: hideB, hideOutside: hoCompare, labelOverrides, labelOverridesById, title: compareName ?? t.paneTagB, geneColors: compareGeneColors },
       ];
     }
     return [{ result, highlight: focusPrimary, hideOutside: ho, labelOverrides, labelOverridesById }];
@@ -257,6 +290,8 @@ export function App() {
     diffHidden,
     focusPrimary,
     focusNested,
+    focusCompare,
+    compareGeneColors,
     onlyMatches,
     labelOverrides,
     labelOverridesById,
@@ -367,7 +402,7 @@ export function App() {
     const s = useStore.getState();
     if (e.key === "Delete") {
       e.preventDefault();
-      if (s.tabs.length > 0) s.closeTab(s.activeTabId);
+      if (s.tabs.length > 0) requestCloseTab(s.activeTabId);
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -771,7 +806,7 @@ export function App() {
                     geneColors={compareGeneColors}
                     focus={diffHidden ? null : diff.disagreeB}
                     diffSet={diffHidden ? null : diff.disagreeB}
-                    hideOutside={onlyMatches && focusPrimary ? focusPrimary : null}
+                    hideOutside={onlyMatches && focusCompare ? focusCompare : null}
                     labelOverridesById={labelOverridesById}
                     locate={locate}
                     syncView={compareLinked ? viewA : null}

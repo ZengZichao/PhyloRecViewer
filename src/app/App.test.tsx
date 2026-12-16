@@ -53,6 +53,61 @@ async function unmountAndRemove(root: ReturnType<typeof createRoot>, host: HTMLD
   host.remove();
 }
 
+describe("compare mode wiring", () => {
+  const COMPARE_NHX =
+    "((alpha_g1[&&NHX:S=Alpha:D=N],alpha_g2[&&NHX:S=Alpha:D=N])[&&NHX:S=Alpha:D=Y],beta_g[&&NHX:S=Beta:D=N])[&&NHX:S=Root:D=N];";
+  const PRIMARY_NHX =
+    "((gamma_g1[&&NHX:S=Alpha:D=N],gamma_g2[&&NHX:S=Alpha:D=N])[&&NHX:S=Alpha:D=Y],gamma_g3[&&NHX:S=Beta:D=N])[&&NHX:S=Root:D=N];";
+
+  async function loadBoth() {
+    await act(async () => {
+      useStore.getState().loadXml(PRIMARY_NHX, "primary.nhx");
+      useStore.getState().loadCompareXml(COMPARE_NHX, "compare.nhx");
+    });
+  }
+
+  it("M-1: 'show only matches' keeps the compared document's own matches", async () => {
+    await loadBoth();
+    await act(async () => {
+      useStore.setState({ searchQuery: "beta_g", onlyMatches: true });
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = await renderApp(host);
+    // `beta_g` exists only in the compared document. The second pane used to be
+    // filtered by the PRIMARY document's match ids - which can never name a node
+    // of the compared document - so it was blanked to an empty drawing.
+    const panes = Array.from(host.querySelectorAll(".split-pane"));
+    expect(panes.length).toBe(2);
+    expect(panes[1].textContent ?? "").toContain("beta_g");
+    await unmountAndRemove(root, host);
+  });
+
+  it("L-9: the inspector locates a node in the pane that owns it", async () => {
+    await loadBoth();
+    const compare = useStore.getState().compare!;
+    const node = compare.geneTrees[0].nodes.find((n) => n.endEvent.geneName === "beta_g")!;
+    await act(async () => {
+      useStore.setState({ inspector: { kind: "gene", id: node.id } });
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = await renderApp(host);
+    const locateBtn = Array.from(host.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "Locate",
+    );
+    expect(locateBtn).toBeDefined();
+    await act(async () => {
+      locateBtn!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    // Without the pane, the locate ring was drawn in the PRIMARY pane (where the
+    // id belongs to nothing) and the compared pane never showed it.
+    expect(useStore.getState().locate?.pane).toBe("compare");
+    expect(useStore.getState().locate?.geneId).toBe(node.id);
+    await unmountAndRemove(root, host);
+  });
+});
+
 describe("App smoke render", () => {
   it("renders menu bar, sidebar and the empty-state hub without crashing", async () => {
     const host = document.createElement("div");
