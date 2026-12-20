@@ -122,18 +122,19 @@ src/
 
 如果你在研究中使用 PhyloRecViewer，请引用当前发布版本：
 
-> Zeng, Z., & Wang, Y. (2026). *PhyloRecViewer* (v0.3.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25011750
+> Zeng, Z., & Wang, Y. (2026). *PhyloRecViewer* (v0.4.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25437689
 
 **当前版本**
 
-- **v0.3.1** —— 2026-12-09 发布。
-- **版本 DOI**（永久对应 v0.3.1）：`10.5281/zenodo.25011750`。
+- **v0.4.0** —— 2026-12-20 发布。
+- **版本 DOI**（永久对应 v0.4.0）：`10.5281/zenodo.25437689`。
 - **概念 DOI**（始终打开最新的归档版本）：https://doi.org/10.5281/zenodo.23053317。
 
 **历史版本**
 
 | 版本 | DOI |
 |---|---|
+| v0.3.1 | `10.5281/zenodo.25011750` |
 | v0.3.0 | `10.5281/zenodo.25008969` |
 | v0.2.0 | `10.5281/zenodo.24108315` |
 | v0.1.2 | `10.5281/zenodo.23653805` |

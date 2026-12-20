@@ -10,15 +10,17 @@
 #   * v0.3.0 — GitHub release 2026-12-09; Zenodo record deposited 2026-12-09,
 #     version DOI 10.5281/zenodo.25008969;
 #   * v0.3.1 — GitHub release 2026-12-09; Zenodo record deposited 2026-12-09,
-#     version DOI 10.5281/zenodo.25011750.
+#     version DOI 10.5281/zenodo.25011750;
+#   * v0.4.0 — GitHub release 2026-12-20; Zenodo record deposited 2026-12-20,
+#     version DOI 10.5281/zenodo.25437689.
 # The concept DOI 10.5281/zenodo.23053317 resolves to the newest archived
 # version. There is no archived v0.1.1 release. The initial source commit
 # a65c8f3 (the revision behind the first measurement tables) is preserved by
 # the archive/initial-commit tag; the public v0.1.0 tag points to dd0d0b1.
 cff-version: 1.2.0
 message: >-
-  Please cite: Zeng, Z., & Wang, Y. (2026). PhyloRecViewer (v0.3.1)
-  [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25011750
+  Please cite: Zeng, Z., & Wang, Y. (2026). PhyloRecViewer (v0.4.0)
+  [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25437689
 title: PhyloRecViewer
 abstract: "Offline, interactive recPhyloXML / NHX phylogenetic-reconciliation
   viewer: gene trees embedded in species tube-maps, three-level nesting,
@@ -34,11 +36,11 @@ authors:
     email: wyz@sjtu.edu.cn
     orcid: "https://orcid.org/0000-0001-8715-1386"
 repository-code: "https://github.com/ZengZichao/PhyloRecViewer"
-repository-artifact: "https://doi.org/10.5281/zenodo.25011750"
+repository-artifact: "https://doi.org/10.5281/zenodo.25437689"
 license: MIT
-version: "0.3.1"
-date-released: "2026-12-09"
-doi: "10.5281/zenodo.25011750"
+version: "0.4.0"
+date-released: "2026-12-20"
+doi: "10.5281/zenodo.25437689"
 keywords:
   - phylogenetics
   - gene tree reconciliation
@@ -57,6 +59,6 @@ preferred-citation:
       family-names: Wang
       orcid: "https://orcid.org/0000-0001-8715-1386"
   repository-code: "https://github.com/ZengZichao/PhyloRecViewer"
-  version: "0.3.1"
-  date-released: "2026-12-09"
+  version: "0.4.0"
+  date-released: "2026-12-20"
   license: MIT

@@ -129,18 +129,19 @@ src/
 
 If you use PhyloRecViewer in your research, please cite the current release:
 
-> Zeng, Z., & Wang, Y. (2026). *PhyloRecViewer* (v0.3.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25011750
+> Zeng, Z., & Wang, Y. (2026). *PhyloRecViewer* (v0.4.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25437689
 
 **Current release**
 
-- **v0.3.1** — released on 2026-12-09.
-- **Version DOI** (permanently tied to v0.3.1): `10.5281/zenodo.25011750`.
+- **v0.4.0** — released on 2026-12-20.
+- **Version DOI** (permanently tied to v0.4.0): `10.5281/zenodo.25437689`.
 - **Concept DOI** (always opens the newest archived version): https://doi.org/10.5281/zenodo.23053317.
 
 **Earlier versions**
 
 | Version | DOI |
 |---|---|
+| v0.3.1 | `10.5281/zenodo.25011750` |
 | v0.3.0 | `10.5281/zenodo.25008969` |
 | v0.2.0 | `10.5281/zenodo.24108315` |
 | v0.1.2 | `10.5281/zenodo.23653805` |
