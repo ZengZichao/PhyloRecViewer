@@ -2,7 +2,7 @@
 
 [中文](./USER_MANUAL.zh-CN.md) | **English**
 
-> **Applicable version**: v0.3.1
+> **Applicable version**: v0.4.0
 > **Purpose**: An offline, interactive desktop viewer for recPhyloXML / NHX gene–species reconciliations
 > **Platforms**: macOS / Windows / Linux desktop (Tauri 2), plus a browser build (Web Build)
 > **Application identifier**: `org.recphyloxml.viz`
