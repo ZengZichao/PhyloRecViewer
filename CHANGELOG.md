@@ -8,6 +8,68 @@ archived version carries its own immutable **version DOI**: v0.1.0 is
 `10.5281/zenodo.24108315`, v0.3.0 is `10.5281/zenodo.25008969` and v0.3.1 is
 `10.5281/zenodo.25011750`. There is no archived v0.1.1 release.
 
+## [0.4.0] — 2026-12-19
+
+A fixes-and-documentation release. Every fault confirmed during the 0.3.x series
+is repaired — desktop saving, the publishing workflow, and the offline copy of
+the web version among them — the guides now explain the application in ordinary
+language, and saved sessions move to format 3. Nothing has to be converted:
+documents open as before, and sessions written by earlier versions still load.
+
+### Desktop application: saving a file
+
+- **Saving no longer fails on a file you just chose.** The desktop shell keeps
+  its own record of the paths a native open/save dialog has handed out, and then
+  checked a save against that record. A save could therefore end with a "not
+  permitted" message even though you had picked the destination yourself a moment
+  earlier. The record is now filled from the dialog result and compared on the
+  resolved path, so the file you chose is the file that is written, while a path
+  the page names on its own still cannot reach the disk. No `fs:*` permission is
+  granted and the content-security policy is unchanged.
+- **A save can no longer leave a half-written file.** Writing now goes to a
+  temporary file beside the destination, is flushed to disk, keeps the permission
+  bits of the file it replaces, and is then renamed into place; the directory
+  entry is flushed too. If the process is interrupted or the disk fills up, the
+  previous file is still there and intact instead of truncated.
+
+### Web version: updating, and working offline
+
+- A returning visitor now receives the current build. The page document is
+  fetched from the network first, with the offline copy used only as a fallback,
+  so a redeploy no longer leaves a browser showing the build it first loaded while
+  the site itself is up to date.
+- The offline copy is filled during the first online visit, so a refresh while
+  disconnected opens the viewer instead of the browser's error page. The cache
+  name carries a version, so an older cache cannot outlive the worker that wrote
+  it, and the browser checks the worker for updates on every load.
+
+### Publishing: one draft release, not three
+
+- The three platform builds each tried to create the GitHub release for a version
+  tag, and could all look before any of them created. The losers then failed with
+  an "already exists" error, or left a second draft behind. One job now creates
+  the draft release once and passes its id to the builds, so a tag push produces
+  exactly one draft holding all three installers, and a re-run reuses it instead
+  of failing.
+
+### Saved sessions: format 3
+
+- A session now records two things it previously lost: the internal name each
+  tab was first read under, which its node identities are derived from, and the
+  species tree that was supplied from outside the gene file. The first keeps a
+  tab's node identities stable across a restore, so a renamed tab no longer loses
+  the collapse, swap and annotation state saved against it; the second lets a
+  file that contains only gene-tree leaves be read again after reopening. Every
+  new field is optional and defaults sensibly, so sessions from earlier versions
+  still load.
+
+### Documentation
+
+- The user manual (English and 中文) is rewritten in ordinary language: everyday
+  descriptions replace internal shorthand, each screen, panel and menu entry is
+  introduced by what it does for you, and the quick start and troubleshooting
+  chapters are written for a first-time reader rather than for a developer.
+
 ## [0.3.1] — 2026-12-09
 
 A patch release: the application's behaviour is unchanged, except for the
