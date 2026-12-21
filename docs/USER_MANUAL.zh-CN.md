@@ -633,10 +633,11 @@ npm run cli -- --help   # 命令行：统计 / 检查 / SVG / HTML / recPhyloXML
 | 格式 | 扩展名 | 说明 |
 |------|--------|------|
 | **recPhyloXML** | `.recphyloxml` `.recphylo` `.xml` | 原生格式，根元素 `<recPhylo>`。这些扩展名只是容器——文件内容必须是 recPhyloXML |
-| **NHX** | `.nhx` `.nwk` `.newick` | 调和基因树（含 `[&&NHX]` 批注） |
-| **Newick** | `.nwk` `.newick` | 系统发育树（按 NHX 读取） |
+| **NHX** | `.nhx` `.nwk` `.newick` | 调和基因树（含 `[&&NHX]` 批注）。内部节点带 `S=` 时由该标签重建物种树；完全无标签的 Newick 按仅拓扑模式打开；仅有部分批注的文件需先单独载入物种树 |
+| **Newick** | `.nwk` `.newick` | 系统发育树。无标签的树按仅拓扑模式读取（分支名作为物种树，不提供事件）；带完整 NHX 批注的文件按调和结果读取 |
 
 > **普通 PhyloXML 不受支持**：不含 `<recPhylo>` 内容的 `<phyloxml>` 文档不是调和结果，软件会拒绝它（「未找到 `<recPhylo>` 根元素」）。请先用调和工具（Ancestors、ALE、Ranger-DTL、GeneRax 等）生成调和结果。
+> **普通 Newick 可查看拓扑，但不是调和结果**：不含任何 NHX 物种或事件标签的 Newick 文件按仅拓扑模式打开，分支名作为物种树，不显示重复、丢失或转移事件；若需要调和视图，请先装入物种树或补充 `S=` / 事件标签。
 
 **格式如何判定**：先检查文件前 8000 个字符是否包含 `<recPhylo` 或 `[&&NHX]` / Newick 语句 / 以 `(` 开头；都没有时按扩展名判断；扩展名也无法确定时，按 recPhyloXML 处理。
 
@@ -690,8 +691,8 @@ npm run cli -- --help   # 命令行：统计 / 检查 / SVG / HTML / recPhyloXML
 
 ### Q1 打开文件报错「无法解析该文件」
 
-- 确认文件是 **recPhyloXML**（根元素 `<recPhylo>`）或 **NHX** 格式的调和结果。
-- 普通 Newick / PhyloXML 系统发育树（无调和事件批注）无法直接可视化——需先由 Ancestors、ALE、Cogent 等工具生成调和结果。
+- 确认文件是 **recPhyloXML**（根元素 `<recPhylo>`）或 **NHX** 格式的调和结果。无标签的 Newick 仅可按仅拓扑模式查看，不包含调和事件；仅有部分批注的 NHX 文件需先载入物种树。
+- 普通 **PhyloXML** 系统发育树（无调和事件批注）不受支持——需先由 Ancestors、ALE、Ranger-DTL、GeneRax 等工具生成调和结果。
 - 检查文件编码是否为 UTF-8、文件是否完整未截断。
 - 失败面板上可直接**返回上一份**文档或**装入示例**继续工作。
 

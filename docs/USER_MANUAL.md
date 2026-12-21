@@ -633,10 +633,11 @@ The format is auto-detected; no manual selection needed:
 | Format | Extensions | Notes |
 |--------|------------|-------|
 | **recPhyloXML** | `.recphyloxml` `.recphylo` `.xml` | Native format; root element `<recPhylo>`. The extensions are only containers — the file content must be recPhyloXML |
-| **NHX** | `.nhx` `.nwk` `.newick` | Reconciled gene trees (with `[&&NHX]` annotations) |
-| **Newick** | `.nwk` `.newick` | Phylogenetic tree (read as NHX) |
+| **NHX** | `.nhx` `.nwk` `.newick` | Reconciled gene trees (with `[&&NHX]` annotations). Internal nodes carrying `S=` reconstruct the species tree; a tag-free Newick opens in topology-only mode; a partly annotated file needs a separately loaded species tree |
+| **Newick** | `.nwk` `.newick` | Phylogenetic tree. A tag-free tree is read in topology-only mode (clade names become the species tree, no events are available); a fully annotated NHX file is read as a reconciliation |
 
 > **Plain PhyloXML is not supported**: a `<phyloxml>` document without `<recPhylo>` content is not a reconciliation, and the app refuses it ("No `<recPhylo>` root element was found"). Run a reconciliation tool (Ancestors, ALE, Ranger-DTL, GeneRax, …) first.
+> **Plain Newick is viewable, not reconciled**: a Newick file without any NHX species or event tags opens in topology-only mode with its clade names as the species tree and no reconciliation events; load a species tree first or add `S=`/event tags if you need a reconciliation.
 
 **How the format is detected**: the first 8000 characters are searched for `<recPhylo` or `[&&NHX]` / a Newick statement or a leading `(`; if none of them is found, the file extension decides; if the extension is inconclusive too, recPhyloXML is assumed.
 
@@ -690,8 +691,8 @@ The format is auto-detected; no manual selection needed:
 
 ### Q1 "Could not parse this file" when opening
 
-- Confirm the file is a **recPhyloXML** (root `<recPhylo>`) or **NHX** reconciliation result.
-- Plain Newick / PhyloXML trees without reconciliation annotations cannot be visualised directly — run a reconciliation tool (Ancestors, ALE, Cogent, …) first.
+- Confirm the file is a **recPhyloXML** (root `<recPhylo>`) or **NHX** reconciliation result. A tag-free Newick tree can be opened for topology-only viewing, but it has no reconciliation events; a partly annotated NHX file requires loading a species tree first.
+- Plain **PhyloXML** trees without reconciliation annotations are not supported — run a reconciliation tool (Ancestors, ALE, Ranger-DTL, GeneRax, …) first.
 - Check the file is valid UTF-8 and not truncated.
 - The error panel offers **Back to previous** and **Load sample** so you can keep working.
 
