@@ -11,11 +11,20 @@ archived v0.1.1 release.
 
 ## [Unreleased]
 
+### Security
+
+- Updated development-only dependency pins to clear the three default-branch Dependabot advisories: Vite 6.4.5 → 6.4.6, the `minimatch` override 11.0.8 → 11.0.20, and transitive `semver` to 6.3.2 / 7.8.6. No application source files changed; lint, typecheck, the 56-file / 666-test suite and the production build pass.
+
 ### Documentation
 
 - Added a documentation index, a dedicated CLI reference, and a Chinese benchmark-data guide.
 - Updated the READMEs, user manuals, contributing guides, security policy, issue forms, and metadata wording to match v0.4.0 behaviour and the current documentation conventions.
+- Added a complete 432-crate Rust dependency license inventory (`THIRD-PARTY-NOTICES-RUST.csv`), refreshed the third-party notices with the resolved versions and MPL-2.0 / dual-license notes, and documented topology-only Newick behaviour in both user manuals.
 - Removed submission-specific coverage snapshots from the repository; coverage reports remain local and CI artifacts.
+
+### Data
+
+- Refreshed the four frozen benchmark tables and `data/MANIFEST.json` with ten runs measured from a clean checkout of tag `v0.4.0`; the fold reproduces byte-for-byte with `python3 scripts/aggregate-measurements.py --from-runs --check`.
 
 ## [0.4.0] — 2026-12-20
 
