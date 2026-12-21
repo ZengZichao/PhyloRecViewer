@@ -31,7 +31,7 @@
   "benchmarks-datasets-median.csv": "176ee932e4ef015c2a8b8a35c2b31e0b757188729d9cd8a5b5ec6b4a7ce95a0f",
   "benchmarks-datasets-runs.csv": "cf5ee63ce0035778d95600e025c47716ef47428ccbe4ff08f275d81021781671"
  },
- "exponent_estimator_note": "sweep_exponent_loglog = median of the per-run log-log least-squares fits (with its across-run min and max); sweep_exponent_median_table_ols = one log-log least-squares fit through the across-run median curve, and that is the estimator behind the exponents quoted in the manuscript. The two estimators answer different questions and their values are not interchangeable.",
+ "exponent_estimator_note": "sweep_exponent_loglog = median of the per-run log-log least-squares fits (with its across-run min and max); sweep_exponent_median_table_ols = one log-log least-squares fit through the across-run median curve, and that is the estimator behind the exponents reported in the benchmark tables. The two estimators answer different questions and their values are not interchangeable.",
  "sweep_exponent_median_table_ols": {
   "parse": {
    "slope": 0.974,

@@ -9,6 +9,14 @@ archived version carries its own immutable **version DOI**: v0.1.0 is
 `10.5281/zenodo.25011750` and v0.4.0 is `10.5281/zenodo.25437689`. There is no
 archived v0.1.1 release.
 
+## [Unreleased]
+
+### Documentation
+
+- Added a documentation index, a dedicated CLI reference, and a Chinese benchmark-data guide.
+- Updated the READMEs, user manuals, contributing guides, security policy, issue forms, and metadata wording to match v0.4.0 behaviour and the current documentation conventions.
+- Removed submission-specific coverage snapshots from the repository; coverage reports remain local and CI artifacts.
+
 ## [0.4.0] — 2026-12-20
 
 A fixes-and-documentation release. Every fault confirmed during the 0.3.x series
@@ -112,9 +120,8 @@ deployment.
 A correctness release. It changes results a user can see — which node count as a
 transfer donor, what the comparison reports as agreement, and how an NHX file
 whose species names contain a pipe round-trips — so it is a minor version rather
-than a patch. The benchmark tables under `data/`, the coverage summary under
-`docs/` and the figures delivered with the manuscript were all regenerated from
-this revision.
+than a patch. The benchmark tables under `data/` were regenerated from this
+revision.
 
 ### Transfer resolution, comparison and NHX reading
 

@@ -27,8 +27,9 @@ excerpt is ideal). For a UI change, attach a screenshot of the canvas or panel. 
 - [ ] UI strings go through `src/i18n.ts` in **both** `zh` and `en` (the `Dict` type makes a missing key a compile error)
 - [ ] New layout / render option is added to `sanitizeLayoutOptions` / `sanitizeRenderOptions` in `src/session.ts`, and the session schema version was bumped if the shape changed
 - [ ] `docs/USER_MANUAL.md` **and** `docs/USER_MANUAL.zh-CN.md` updated in parallel — numbers, ranges and feature lists must match the code, not the other way round
-- [ ] Every prose change to `README.md`, `CONTRIBUTING.md`, `SECURITY.md` or `CODE_OF_CONDUCT.md` lands in its `.zh-CN.md` twin in the same pull request (English stays the primary document)
+- [ ] Bilingual documentation pairs stay aligned in the same pull request: follow the map and conventions in `docs/README.md` (English stays the primary document)
 - [ ] No `console.log`, commented-out code, or generated artifacts (`dist/`, `coverage/`, `_build/`) committed
+- [ ] No internal development plan, review record, fix/verification report, or manuscript/publication-preparation material committed
 - [ ] No secret, token, or signing key added; `package-lock.json` / `Cargo.lock` changes come from `npm install` / `cargo`, never hand-edited
 
 ## UI copy checklist

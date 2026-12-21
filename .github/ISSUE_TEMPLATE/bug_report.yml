@@ -27,7 +27,7 @@ body:
       label: Steps to reproduce
       description: Exact clicks / keystrokes, starting from launch.
       placeholder: |
-        1. Open PhyloRecViewer 0.1.1 (macOS .dmg)
+        1. Open PhyloRecViewer 0.4.0 (macOS .dmg)
         2. File → Open file… → pick `reduced.recphyloxml`
         3. Look at the canvas / the Data checks tab
     validations:
@@ -54,9 +54,9 @@ body:
     attributes:
       label: App version
       options:
-        - "0.1.1"
-        - "0.1.0"
-        - newer (say which in the description)
+        - "0.4.0"
+        - "0.3.x"
+        - "0.2.x or earlier"
         - built from source (commit hash in description)
     validations:
       required: true

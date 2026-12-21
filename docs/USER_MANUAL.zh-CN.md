@@ -79,7 +79,7 @@ PhyloRecViewer 是面向演化生物学研究者的**基因–物种调和（gen
 - 统计报表（含 CSV 导出）、转移网络环形图、十六项数据检查（完整清单见[第 7.4 节](#74-数据检查)）
 - 批量重命名标签、节点批注（含批注模式）
 - 撤销 / 重做（100 步）、会话保存恢复、多标签页
-- 一键导出 PNG（屏幕 2 倍尺寸 / 300 / 600 / 1200 / 2400 / 4800 DPI 或自定义）/ SVG / PDF / 交互式 HTML / NHX；命令行工具还可导出完整的 recPhyloXML（可再次打开）（见[第 9.2 节](#92-数据)）
+- 一键导出 PNG（屏幕 2 倍尺寸 / 300 / 600 / 1200 / 2400 / 4800 DPI 或自定义）/ SVG / PDF / 交互式 HTML，以及可重新读入的 recPhyloXML 与 NHX 数据导出；无界面命令行工具提供相同的数据导出，并输出统计与检查报告（见[第 9.2 节](#92-数据)与[命令行参考](./CLI.zh-CN.md)）
 - 中英双语界面，浅色 / 深色 / 跟随系统三档主题
 - 三套内置示例：完整示例、基因 / 共生体 / 宿主嵌套视图、对比示例（见[第 4.5 节](#45-装入示例数据)）
 
@@ -90,7 +90,7 @@ PhyloRecViewer 是面向演化生物学研究者的**基因–物种调和（gen
 3. **浏览**：滚轮缩放、拖拽空白处平移、按 `F` 适应窗口。
 4. **交互**：单击基因节点高亮其谱系并打开节点详情；`Shift` + 单击添加批注；`Alt`/`⌥` 或 `⌘` + 单击内部基因节点折叠 / 展开子树；单击物种枝进行镜像。
 5. **分析**：点击画布左上角 **◧** 按钮打开右侧分析面板，使用搜索、结果统计、转移网络与数据检查（详见[第 7 节](#7-右侧分析面板)）。
-6. **导出**：菜单 **导出** 选择出版级 PNG / SVG / PDF / HTML，或 **NHX（含事件标签的扩展格式）…** 数据导出（NHX 即带 `[&&NHX]` 事件批注的 Newick 基因树）；命令行工具（`npm run cli`）还可导出完整的 recPhyloXML（可再次打开）（见[第 9.2 节](#92-数据)）。
+6. **导出**：菜单 **导出** 选择出版级 PNG / SVG / PDF / HTML，以及 **recPhyloXML（完整导出，可重新读入）** 与 **NHX（含事件标签的扩展格式）…** 数据导出（NHX 即带 `[&&NHX]` 事件批注的 Newick 基因树；菜单中没有单独的 Newick 项）。无界面命令行工具（`npm run cli`）提供相同的数据导出，并可输出统计 / 检查报告（见[第 9.2 节](#92-数据)与[命令行参考](./CLI.zh-CN.md)）。
 
 > 左侧面板底部的「提示」清单与 **帮助** 菜单中的快捷键速查卡始终可用（按 `?`）。
 
@@ -133,7 +133,7 @@ PhyloRecViewer 是面向演化生物学研究者的**基因–物种调和（gen
 
 ```bash
 cd PhyloRecViewer
-npm install
+npm ci
 npm run dev        # 浏览器开发服务器（Vite，http://localhost:5173）
 npm run tauri dev  # 桌面（Tauri）开发模式
 npm run build      # 生产构建 -> dist/
@@ -527,7 +527,7 @@ npm run cli -- --help   # 命令行：统计 / 检查 / SVG / HTML / recPhyloXML
 ### 9.2 数据
 
 - **NHX（含事件标签的扩展格式）…**：导出菜单「数据」分区中的这一项把当前调和结果写为带事件批注的 NHX 基因树（NHX 即带 `[&&NHX]` 批注的 Newick 树，菜单中没有单独的 Newick 项），文件名 `<filename>.nhx`。文档中没有任何基因树时该项不可用——NHX 描述的是基因树，没有基因树就没有可写的内容。NHX 是本软件的**扩展事件格式**，不是通用交换格式：导出会写入**全部转移到达**的供体与受体（首个为 `TB=`，同节点其余到达依次写为 `TB2=`、`TB3=` 等，不设上限），并写入**终止事件**的 `timeSlice`（`TS=`）与置信度（`CN=`）、节点支持度（`B=`）；枝长同时写入标准 Newick 的 `:length` 与冗余的 `BL=` 标签；**内部**节点自身没有物种时，其 `S=` 标签取自最近的一个带物种的祖先。**叶节点**没有物种时保留 `S=?`（未知）而不继承祖先物种，转移结果未写明供体时也保留未知供体——这些"未知"在重新打开文件时仍是未知，不会被填成看似真实的取值。被引号包住的物种名可以完整往返。**转移到达自身**的时间片与置信度在该方言中没有存放位置，不会写出。它还会丢失**物种树本身**（NHX 依靠 `S=` 标签重建）、**物种枝长**、**基因树名称**、支持度的**类型**（bootstrap、后验概率或 aLRT 只存为数字，重新读入后为无类型）、**未命名物种分支的名称**（以内部占位名写出），以及**从未被任何基因树取样的物种**。导出前弹出的「此 NHX 文件不包含：」清单会针对当前文档逐条说明，之后再选择**仍然导出 NHX**。
-- **recPhyloXML（完整导出，可重新读入）**：命令行工具可将调和结果原样写回 recPhyloXML，物种树（含枝长）、全部事件、同一节点的多个 `transferBack` 到达、`timeSlice` 与置信度全部保留（`npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`；该命令行还可导出 SVG / HTML / NHX 并输出统计 / 检查报告——它不能导出的内容见[第 18 节](#18-已知局限)）。
+- **recPhyloXML（完整导出，可重新读入）**：导出菜单「数据」分区中的这一项把当前调和结果写回 recPhyloXML，保留物种树（含枝长）、全部事件、同一节点的多个 `transferBack` 到达、`timeSlice` 与置信度。演化支支持度元素会被读入但不会写回，因此文件可再次读入，但并非逐字节相同。无界面命令行工具也提供同样的导出：`npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`；它还可导出 SVG / HTML / NHX 并输出统计 / 检查报告——它不能导出的内容见[命令行参考](./CLI.zh-CN.md)与[第 18 节](#18-已知局限)。
 
 > 桌面版通过系统保存对话框选择路径；浏览器版直接下载到默认下载目录。在 macOS 与 Linux 上，覆盖已有文件时会保留该文件原有的权限；新建文件则采用系统对新文件的默认权限——通常其他用户可读，除非系统设置加以限制。写入是原子操作，保存中断不会破坏原有文件。
 
@@ -777,7 +777,7 @@ npm run cli -- --help   # 命令行：统计 / 检查 / SVG / HTML / recPhyloXML
 
 ### C. 会话文件字段
 
-`version`（文件的格式版本——本构建为 2）、`fileName`、`xml`、`sourceFiles`（合并文档的完整文件列表）、`nestedName` / `nestedXml`、`compareName` / `compareXml`、`layoutOptions`、`renderOptions`、`themeId`、`swapped`、`nestedSwapped`、`compareSwapped` / `compareCollapsed` / `compareGeneColors`（对比画布的独立状态，v2）、`collapsed`、`geneColors`、`annotations`、`labelOverrides`、`labelOverridesById`（按节点 id 的重命名，v2）、`tabs`（其余每个已打开标签页的快照，各含自己的 `layoutOptions` / `renderOptions`，v2）、`activeTabIndex`，以及搜索与筛选条件 `searchQuery`、`searchRegex`、`onlyMatches`（v2）、`eventFilter`、`familyFilter`、`confidenceMin`、`confidenceMax`。各画布的缩放 / 平移相机不在文件之内。
+`version`（文件的格式版本——本构建为 3）、`fileName`、`idSeed`（解析节点 id 时使用的名称种子，v3）、`xml`、`sourceFiles`（合并文档的完整文件列表）、`nestedName` / `nestedXml`、`compareName` / `compareXml`、`externalSpeciesTree`（单独载入的物种树，v3）、`layoutOptions`、`renderOptions`、`themeId`、`swapped`、`nestedSwapped`、`compareSwapped` / `compareCollapsed` / `compareGeneColors`（对比画布的独立状态，v2）、`collapsed`、`geneColors`、`annotations`、`labelOverrides`、`labelOverridesById`（按节点 id 的重命名，v2）、`tabs`（其余每个已打开标签页的快照，各含自己的 `layoutOptions` / `renderOptions` 与 `idSeed`，v2/v3）、`activeTabIndex`，以及搜索与筛选条件 `searchQuery`、`searchRegex`、`onlyMatches`（v2）、`eventFilter`、`familyFilter`、`confidenceMin`、`confidenceMax`。各画布的缩放 / 平移相机不在文件之内。
 
 ### D. 实际上限
 

@@ -32,9 +32,9 @@ see [Releasing a version](#releasing-a-version).
 ## Getting Started
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/ZengZichao/PhyloRecViewer.git
 cd PhyloRecViewer
-npm install
+npm ci
 npm run tauri dev   # start the desktop app in dev mode
 ```
 
@@ -68,7 +68,7 @@ src/
 ├── model/         # Immutable reconciliation model (Reconciliation, GeneNode, …)
 ├── parser/        # recPhyloXML / NHX / Newick parsers
 ├── analysis/      # Focus matches, stats, data checks, diff
-├── export/        # SVG / PNG / PDF / HTML / NHX exporters
+├── export/        # SVG / PNG / PDF / HTML / recPhyloXML / NHX exporters
 ├── state/         # Zustand store, autosave, session, prefs
 ├── platform/      # Tauri desktop bridge (file open/save, fs)
 ├── samples/       # Bundled example reconciliations (three menu entries)
@@ -77,12 +77,18 @@ src/
 └── styles.css     # Global CSS (Radix tokens)
 src-tauri/
 └── src/           # Rust shell (file association, dialogs, atomic save)
-data/              # frozen benchmark tables and MANIFEST.json (v0.1.0 measurement)
+data/              # frozen benchmark tables and MANIFEST.json
 scripts/
 ├── measure.ts                  # parse / layout / render benchmarks -> _build/*.csv
 ├── aggregate-measurements.py   # merge benchmark runs into data/ or _build/aggregates
+├── cli.ts                      # headless CLI (docs/CLI.md)
 └── check-tracked-files.mjs     # repo self-consistency guard (npm run check:tracked)
-docs/coverage-v0.1.2.json       # frozen v0.1.2 coverage summary cited by the manuscript
+docs/              # documentation set — map and conventions in docs/README.md
+├── README.md / README.zh-CN.md
+├── USER_MANUAL.md / USER_MANUAL.zh-CN.md
+├── CLI.md / CLI.zh-CN.md
+├── GLOSSARY-UI.md
+└── STYLE-GUIDE-UI.md
 .github/workflows/
 ├── ci.yml         # lint / typecheck / test / build on Ubuntu + macOS + Windows
 ├── release.yml    # installers: draft release on a v* tag, artifacts on a manual run
@@ -202,20 +208,27 @@ When adding a new feature, add corresponding tests. Priority areas:
 
 ### Documentation
 
-Every document in this repository ships in two languages: the English file is the
-primary one, and the sibling `.zh-CN.md` file is its translation —
-`README.md` / `README.zh-CN.md`, `docs/USER_MANUAL.md` / `docs/USER_MANUAL.zh-CN.md`,
-`CONTRIBUTING.md` / `CONTRIBUTING.zh-CN.md`, `SECURITY.md` / `SECURITY.zh-CN.md`,
-and `CODE_OF_CONDUCT.md` / `CODE_OF_CONDUCT.zh-CN.md`. The pairs are **translations
-of each other**: every prose change lands in both, in the same order, with the same
-tables. GitHub detects the English files as the repository's community documents, so
-new files keep the `.zh-CN.md` suffix convention rather than moving into `docs/`.
+The documentation set is indexed in [docs/README.md](./docs/README.md). Every
+user- or contributor-facing guide ships in two languages: the English file is
+the primary one, and the sibling `.zh-CN.md` file is its translation. Update both
+sides in the same change, in the same order and with matching tables:
 
-Three files deliberately stay single-language: `LICENSE` ships the MIT text
-verbatim, because a translation would not carry the same legal wording;
-`CITATION.cff` is a machine-readable record rather than prose; and the GitHub forms
-under `.github/` (`PULL_REQUEST_TEMPLATE.md`, `ISSUE_TEMPLATE/*`) have a single
-English source, because GitHub parses one file per form.
+`README.md` / `README.zh-CN.md`, `docs/README.md` / `docs/README.zh-CN.md`,
+`docs/USER_MANUAL.md` / `docs/USER_MANUAL.zh-CN.md`, `docs/CLI.md` /
+`docs/CLI.zh-CN.md`, `CONTRIBUTING.md` / `CONTRIBUTING.zh-CN.md`,
+`SECURITY.md` / `SECURITY.zh-CN.md`, `CODE_OF_CONDUCT.md` /
+`CODE_OF_CONDUCT.zh-CN.md`, `THIRD-PARTY-NOTICES.md` /
+`THIRD-PARTY-NOTICES.zh-CN.md`, and `data/README.md` / `data/README.zh-CN.md`.
+
+These files deliberately stay single-language: `LICENSE` ships the MIT text
+verbatim; `CITATION.cff` and `data/MANIFEST.json` are machine-readable records;
+`CHANGELOG.md` is the English release history; the GitHub forms under `.github/`
+have one source because GitHub parses one file per form; and
+`docs/GLOSSARY-UI.md` / `docs/STYLE-GUIDE-UI.md` are maintainer-facing Chinese UI
+copy references. Keep internal development plans, review records, fix or
+verification reports, and manuscript/publication-preparation material outside
+this repository — the public repository contains product documentation and source
+only.
 
 Manuals describe the code, so verify against the source before writing. Prefer
 behaviour over magic numbers where a number is likely to move (e.g. "the panel
@@ -281,7 +294,7 @@ Releases are built by CI; nothing has to be compiled or uploaded by hand.
    unsigned: macOS users must allow the app once (right-click → Open), and the
    Linux `.AppImage` needs `chmod +x`.
 4. Check the draft — open each installer on the platform it targets, load a
-   sample and a real file, export PNG/SVG/PDF/HTML/NHX, save and reload a session —
+   sample and a real file, export PNG/SVG/PDF/HTML/recPhyloXML/NHX, save and reload a session —
    then publish it.
 
 To validate packaging work *without* a tag, run

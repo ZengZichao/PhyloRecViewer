@@ -18,11 +18,11 @@ across-run range rather than a single number.
 
 WHAT GETS WRITTEN WHERE — read this before running the fold:
 
-data/ is the frozen artefact the article cites. A replay of the fold recomputes
-`generated_utc` and the whole `host` block from the machine it runs on, so a fold
-that wrote into data/ by default would silently overwrite the host record the
-manuscript quotes (macOS 27.0 build 26A428, Python 3.14.6). Nothing is written to
-data/ unless the operator asks for it explicitly:
+data/ is the frozen artefact published with this repository. A replay of the fold
+recomputes `generated_utc` and the whole `host` block from the machine it runs on,
+so a fold that wrote into data/ by default would silently overwrite the recorded
+host (macOS 27.0 build 26A428, Python 3.14.6). Nothing is written to data/ unless
+the operator asks for it explicitly:
 
     --check        recompute into a temporary directory and compare with data/;
                    write NOTHING. Use this to reproduce the fold.
@@ -501,7 +501,7 @@ def fold(directories, from_published, dest, emit=True):
             "fits (with its across-run min and max); "
             "sweep_exponent_median_table_ols = one log-log least-squares fit through "
             "the across-run median curve, and that is the estimator behind the "
-            "exponents quoted in the manuscript. The two estimators answer "
+            "exponents reported in the benchmark tables. The two estimators answer "
             "different questions and their values are not interchangeable."
         ),
         "sweep_exponent_median_table_ols": {

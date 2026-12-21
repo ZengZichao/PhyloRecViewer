@@ -29,12 +29,12 @@ places:
 
 | Version | Supported |
 |---|---|
-| 0.2.x (current) | ✅ |
-| 0.1.x (archived releases) | ✅ |
+| 0.4.x (current) | ✅ |
+| 0.3.x and earlier (archived releases) | ❌ |
 
-The project is maintained by a single maintainer rather than by a company, so
-fixes are published as ordinary releases. There is no back-port guarantee once
-a version is superseded.
+Only the current minor release line receives security fixes. The project is
+maintained by a single maintainer rather than by a company, so fixes are
+published as ordinary releases and back-ports to older lines are not guaranteed.
 
 ## Reporting a vulnerability
 

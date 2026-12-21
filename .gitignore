@@ -19,13 +19,14 @@ __pycache__/
 *.py[cod]
 
 # test and benchmark output
-# The coverage report is a generated artifact; the frozen v0.1.2 summary that
-# the manuscript cites is kept under docs/coverage-v0.1.2.json.
+# Coverage reports are generated artifacts; no summary is committed.
 coverage/
 
 # local-only working material
 /figures/
+/verification/
 _build/
+/docs/coverage-*.json
 
 # logs
 *.log

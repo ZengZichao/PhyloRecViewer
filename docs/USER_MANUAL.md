@@ -79,7 +79,7 @@ PhyloRecViewer is an **interactive gene–species reconciliation viewer** for ev
 - Statistics (with CSV export), transfer-network diagram, sixteen structural data checks (every check is listed in [Section 7.4](#74-data-checks))
 - Batch label renaming and per-node annotations (with a dedicated annotations mode)
 - Undo / redo (100 steps), session save/load, multiple document tabs
-- One-click export to PNG (2× screen size / 300 / 600 / 1200 / 2400 / 4800 DPI or custom) / SVG / PDF / interactive HTML / NHX; the command-line tool additionally writes a complete recPhyloXML file that can be opened again (see [Section 9.2](#92-data))
+- One-click export to PNG (2× screen size / 300 / 600 / 1200 / 2400 / 4800 DPI or custom) / SVG / PDF / interactive HTML, plus re-readable recPhyloXML and NHX data exports; the headless CLI exposes the same data exports plus statistics and checks reports (see [Section 9.2](#92-data) and the [CLI reference](./CLI.md))
 - Bilingual UI (中文 / English) with light / dark / system themes
 - Three bundled samples: Showcase reconciliation, nested gene/symbiont/host view, comparison demo (see [Section 4.5](#45-loading-bundled-samples))
 
@@ -90,7 +90,7 @@ PhyloRecViewer is an **interactive gene–species reconciliation viewer** for ev
 3. **Navigate**: scroll to zoom, drag empty space to pan, press `F` to fit to window.
 4. **Interact**: click a gene node to highlight its lineage and open the Node details card; `Shift`-click to annotate; `Alt`/`⌥`- or `⌘`-click an internal gene node to collapse / expand it; click a species branch to mirror it.
 5. **Analyse**: click the **◧** button (top-left of the canvas) to open the right analysis panel — search & filter, statistics, transfer network, data checks (see [Section 7](#7-right-analysis-panel)).
-6. **Export**: the **Export** menu offers publication-grade PNG / SVG / PDF / HTML, plus the **NHX (extended dialect)…** data export (NHX is Newick carrying `[&&NHX]` event annotations; there is no separate Newick item in the menu); the command-line tool (`npm run cli`) additionally writes a complete recPhyloXML file (see [Section 9.2](#92-data)).
+6. **Export**: the **Export** menu offers publication-grade PNG / SVG / PDF / HTML, plus the **recPhyloXML (full export, re-readable)** and **NHX (extended dialect)…** data exports (NHX is Newick carrying `[&&NHX]` event annotations; there is no separate Newick item in the menu). The headless CLI (`npm run cli`) exposes the same data exports and writes statistics / checks reports (see [Section 9.2](#92-data) and the [CLI reference](./CLI.md)).
 
 > The shortcuts card under **Help** (press `?`) is always available.
 
@@ -133,7 +133,7 @@ The built files live in `dist/`. Serve that folder over HTTP with `npm run previ
 
 ```bash
 cd PhyloRecViewer
-npm install
+npm ci
 npm run dev        # browser dev server (Vite, http://localhost:5173)
 npm run tauri dev  # desktop (Tauri) dev mode
 npm run build      # production build -> dist/
@@ -527,7 +527,7 @@ The **Export** menu (disabled while empty; `⌘E` / `Ctrl+E` exports PNG directl
 ### 9.2 Data
 
 - **NHX (extended dialect)…**: this item in the Export menu's Data section writes the current reconciliation as NHX-annotated gene trees (NHX is Newick carrying `[&&NHX]` event annotations — the menu has no separate Newick item), saved as `<filename>.nhx`. It is unavailable when the document holds no gene tree, because NHX describes a gene tree and there would be nothing to write. NHX is an **extended event format** of this app, not a universal exchange format: the export writes **all transfer arrivals** (`TB=`, further arrivals on the same node as `TB2=`, `TB3=` and so on, with no upper limit), `timeSlice` (`TS=`) and event confidence (`CN=`) **of the terminal event**, node support (`B=`), and the branch length both as the standard Newick `:length` and a redundant `BL=` tag; where an **internal** node has no species of its own, its `S=` tag is taken from the nearest ancestor that has one. A **leaf** without a species keeps `S=?` (unknown) instead of inheriting one, and a transfer whose donor is not stated keeps an unknown donor — both stay unstated when the file is opened again, rather than being invented. A species name that is itself wrapped in quotes survives the round trip. A time slice or confidence attached to a transfer **arrival** has no place in this dialect and is not written. It also loses the **species tree itself** (NHX rebuilds it from `S=` tags), **species branch lengths**, **gene-tree names**, the **kind** of each support value (bootstrap, posterior or aLRT is stored as a bare number and read back as untyped), the **name of an unnamed species clade** (written under an internal placeholder), and **species never sampled by any gene tree**. The "This NHX file will not include:" list states every one of them for the document at hand before you choose **Export NHX anyway**.
-- **recPhyloXML (full export, re-readable)**: the command-line tool writes the reconciliation back as recPhyloXML with the species tree (including branch lengths), every event, multiple `transferBack` arrivals, `timeSlice` and confidence intact (`npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`; the command line also exports SVG / HTML / NHX and writes stats / checks reports — see [Section 18](#18-known-limitations) for what it does not export).
+- **recPhyloXML (full export, re-readable)**: this item in the Export menu's Data section writes the reconciliation back as recPhyloXML with the species tree (including branch lengths), every event, multiple `transferBack` arrivals, `timeSlice` and confidence intact. Clade-support elements are read but not written back, so the file can be opened again but is not byte-for-byte identical. The headless CLI exposes the same export as `npm run cli -- export --session <file>.rpvsession.json --out <file>.recphyloxml`; it also exports SVG / HTML / NHX and writes stats / checks reports — see the [CLI reference](./CLI.md) and [Section 18](#18-known-limitations) for what the command line does not export.
 
 > Desktop builds use the native save dialog; the browser build downloads to the default downloads folder. On macOS and Linux, saving over an existing file keeps the permissions that file already had, while a new file gets the system's default permissions for new files — usually readable by other users unless your system restricts that. The write is atomic, so an interrupted save leaves the previous file intact.
 
@@ -777,7 +777,7 @@ The Glyph column is the mark the interactive canvas draws for that event type, n
 
 ### C. Session file fields
 
-`version` (the format version of the file — 2 in this build), `fileName`, `xml`, `sourceFiles` (the full file list of a merged document), `nestedName` / `nestedXml`, `compareName` / `compareXml`, `layoutOptions`, `renderOptions`, `themeId`, `swapped`, `nestedSwapped`, `compareSwapped` / `compareCollapsed` / `compareGeneColors` (the compare pane's own state, v2), `collapsed`, `geneColors`, `annotations`, `labelOverrides`, `labelOverridesById` (renames keyed by node id, v2), `tabs` (a snapshot of every other open tab, each with its own `layoutOptions` / `renderOptions`, v2), `activeTabIndex`, and the search/filter criteria `searchQuery`, `searchRegex`, `onlyMatches` (v2), `eventFilter`, `familyFilter`, `confidenceMin`, `confidenceMax`. The per-canvas zoom/pan camera is not part of the file.
+`version` (the format version of the file — 3 in this build), `fileName`, `idSeed` (parse-time namespace seed for node ids, v3), `xml`, `sourceFiles` (the full file list of a merged document), `nestedName` / `nestedXml`, `compareName` / `compareXml`, `externalSpeciesTree` (separately loaded species tree, v3), `layoutOptions`, `renderOptions`, `themeId`, `swapped`, `nestedSwapped`, `compareSwapped` / `compareCollapsed` / `compareGeneColors` (the compare pane's own state, v2), `collapsed`, `geneColors`, `annotations`, `labelOverrides`, `labelOverridesById` (renames keyed by node id, v2), `tabs` (a snapshot of every other open tab, each with its own `layoutOptions` / `renderOptions` and `idSeed`, v2/v3), `activeTabIndex`, and the search/filter criteria `searchQuery`, `searchRegex`, `onlyMatches` (v2), `eventFilter`, `familyFilter`, `confidenceMin`, `confidenceMax`. The per-canvas zoom/pan camera is not part of the file.
 
 ### D. Practical ceilings
 

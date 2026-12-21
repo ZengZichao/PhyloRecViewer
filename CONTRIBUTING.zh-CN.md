@@ -31,9 +31,9 @@ Windows 上运行：
 ## 快速开始
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/ZengZichao/PhyloRecViewer.git
 cd PhyloRecViewer
-npm install
+npm ci
 npm run tauri dev   # 以开发模式启动桌面应用
 ```
 
@@ -64,7 +64,7 @@ src/
 ├── model/         # 不可变调和模型（Reconciliation、GeneNode、……）
 ├── parser/        # recPhyloXML / NHX / Newick 解析器
 ├── analysis/      # 聚焦匹配、统计、数据检查、差异
-├── export/        # SVG / PNG / PDF / HTML / NHX 导出器
+├── export/        # SVG / PNG / PDF / HTML / recPhyloXML / NHX 导出器
 ├── state/         # Zustand store、自动保存、会话、偏好设置
 ├── platform/      # Tauri 桌面桥接（文件打开/保存、fs）
 ├── samples/       # 随附示例调和结果（三个菜单项）
@@ -73,12 +73,18 @@ src/
 └── styles.css     # 全局 CSS（Radix tokens）
 src-tauri/
 └── src/           # Rust 桌面壳（文件关联、对话框、原子保存）
-data/              # 冻结的基准表与 MANIFEST.json（v0.1.0 测量）
+data/              # 冻结的基准表与 MANIFEST.json
 scripts/
 ├── measure.ts                  # 解析 / 布局 / 渲染基准 -> _build/*.csv
 ├── aggregate-measurements.py   # 将多次基准运行归并到 data/ 或 _build/aggregates
+├── cli.ts                      # 无界面 CLI（docs/CLI.zh-CN.md）
 └── check-tracked-files.mjs     # 仓库自洽性守卫（npm run check:tracked）
-docs/coverage-v0.1.2.json       # 手稿引用的 v0.1.2 覆盖率冻结摘要
+docs/              # 文档体系——索引与约定见 docs/README.zh-CN.md
+├── README.md / README.zh-CN.md
+├── USER_MANUAL.md / USER_MANUAL.zh-CN.md
+├── CLI.md / CLI.zh-CN.md
+├── GLOSSARY-UI.md
+└── STYLE-GUIDE-UI.md
 .github/workflows/
 ├── ci.yml         # lint / typecheck / test / build，覆盖 Ubuntu + macOS + Windows
 ├── release.yml    # 安装包：在 v* 标签上创建草稿发布，手动运行时产出工作流构件
@@ -192,18 +198,21 @@ npm run coverage    # + 覆盖率报告（控制台摘要、html、lcov）
 
 ### 文档
 
-本仓库的每一份文档都以两种语言发布：英文文件是主版本，同级的 `.zh-CN.md` 文件是它的
-译文——`README.md` / `README.zh-CN.md`、`docs/USER_MANUAL.md` /
-`docs/USER_MANUAL.zh-CN.md`、`CONTRIBUTING.md` / `CONTRIBUTING.zh-CN.md`、
-`SECURITY.md` / `SECURITY.zh-CN.md`，以及 `CODE_OF_CONDUCT.md` /
-`CODE_OF_CONDUCT.zh-CN.md`。这些成对文件互为**译文**：每一处正文改动都同时落到两边，
-顺序一致、表格一致。GitHub 会把英文文件识别为仓库的社区文档，因此新文件沿用 `.zh-CN.md`
-后缀约定，而不是移入 `docs/`。
+文档体系索引见 [docs/README.zh-CN.md](./docs/README.zh-CN.md)。面向用户或贡献者的
+指南均提供中英成对版本：英文为主文件，同级 `.zh-CN.md` 为译文；同一改动中同步更新两边，
+保持章节顺序与表格一致：
+`README.md` / `README.zh-CN.md`、`docs/README.md` / `docs/README.zh-CN.md`、
+`docs/USER_MANUAL.md` / `docs/USER_MANUAL.zh-CN.md`、`docs/CLI.md` /
+`docs/CLI.zh-CN.md`、`CONTRIBUTING.md` / `CONTRIBUTING.zh-CN.md`、
+`SECURITY.md` / `SECURITY.zh-CN.md`、`CODE_OF_CONDUCT.md` /
+`CODE_OF_CONDUCT.zh-CN.md`、`THIRD-PARTY-NOTICES.md` /
+`THIRD-PARTY-NOTICES.zh-CN.md`，以及 `data/README.md` / `data/README.zh-CN.md`。
 
-有三个文件刻意保持单语言：`LICENSE` 原样收录 MIT 许可文本，因为译文并不承载相同的法律措辞；
-`CITATION.cff` 是机器可读的记录而非叙述性正文；`.github/` 下的 GitHub 表单
-（`PULL_REQUEST_TEMPLATE.md`、`ISSUE_TEMPLATE/*`）只有一份英文来源，因为 GitHub 对每种
-表单只解析一个文件。
+以下文件刻意保持单语言：`LICENSE` 原样收录 MIT 文本；`CITATION.cff` 与
+`data/MANIFEST.json` 是机器可读记录；`CHANGELOG.md` 是英文发布历史；`.github/` 下的
+GitHub 表单只有一份来源（GitHub 对每种表单只解析一个文件）；`docs/GLOSSARY-UI.md` 与
+`docs/STYLE-GUIDE-UI.md` 是维护者使用的中文界面文案参考。内部开发方案、审阅记录、修复 /
+验证报告以及手稿 / 投稿准备材料不要纳入本仓库——公开仓库只包含产品文档与源代码。
 
 手册描述的是代码，因此写作前先对照源码校验。当某个数字很可能变动时，优先描述行为而非
 魔法数字（例如「面板会列出它运行的每一项结构检查」，而不是「六项检查」）：必须精确的计数
@@ -268,7 +277,7 @@ refactor: extract slider component into shared controls
    **草稿** GitHub Release。安装包未签名：macOS 用户必须放行一次（右键 →
    打开），Linux 的 `.AppImage` 需要 `chmod +x`。
 4. 检查草稿——在它面向的每个平台上打开每个安装包，载入一个示例和一个真实文件，导出
-   PNG/SVG/PDF/HTML/NHX，保存并重新载入会话——然后发布它。
+   PNG/SVG/PDF/HTML/recPhyloXML/NHX，保存并重新载入会话——然后发布它。
 
 要在*不打标签*的情况下验证打包工作，请在该分支上运行
 **Actions → Release → Run workflow**：同样构建三个平台并作为工作流构件上传，且不会创建
