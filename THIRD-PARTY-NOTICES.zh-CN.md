@@ -125,7 +125,7 @@ XML 里加一段头注释，复核者所依赖的那两个数字就会失效。�
 
 该依赖树中有两个包带**双重**许可证，本文件明确记录采用的是哪一选项，而不留给读者猜：
 
-* `dompurify@3.4.17`（经 `jspdf`）——`(MPL-2.0 OR Apache-2.0)`，按 **Apache-2.0** 选项采用，
+* `dompurify@3.5.1`（经 `jspdf`）——`(MPL-2.0 OR Apache-2.0)`，按 **Apache-2.0** 选项采用，
   因此 MPL 的文件级条款不附加到发布物上；
 * `rgbcolor@1.0.1`（经 `canvg` ← `jspdf`）——`MIT OR SEE LICENSE IN FEEL-FREE.md`，
   按 **MIT** 选项采用。
@@ -141,11 +141,20 @@ npm ls --prod --all --parseable | sed 's#.*/node_modules/##' | sort -u   # 实�
 npx --yes license-checker --production --summary                          # 同一闭包的许可证清单
 ```
 
-**本次未能核验、并已记为未决事项的部分**：Rust 侧。`src-tauri/Cargo.lock` 固定了 433 个
-`[[package]]` 条目，但 Cargo 锁文件不记录许可证字段，因此逐 crate 的许可证报告需要
-crates.io 索引，无法只靠已提交内容离线生成。分发二进制前请用
-`cargo install cargo-about` 与 `cargo about generate <template.hbs>` 生成；Tauri 的构建
-输出可以把生成的声明文件一并嵌入。
+**Rust 侧，2026-12-21 已核验。** 对 `src-tauri/Cargo.lock` 运行
+`cargo metadata --locked --offline` 得到 433 个包：工作区包 `phylorecviewer 0.4.0`
+（MIT）加 **432 个注册表 crate**，且每个 crate 的 crates.io 元数据都带有非空的
+`license` 字段。432 个 crate 中，425 个采用 MIT / Apache-2.0 / BSD / ISC / Zlib /
+Unicode-3.0 / Unlicense / 0BSD / CC0-1.0 等宽松条款，2 个（`r-efi` 5.3.0 与 6.0.0）
+提供 `MIT OR Apache-2.0 OR LGPL-2.1-or-later`；这两个 `r-efi` 条目均按 MIT /
+Apache-2.0 选项采用，不适用 LGPL 备选条款。其余 5 个 crate——`cssparser 0.36.0`、
+`cssparser-macros 0.6.1`、`dtoa-short 0.3.5`、`option-ext 0.2.0` 与
+`selectors 0.36.1`——为 **MPL-2.0**，属文件级弱 copyleft：若再分发二进制，需保证
+这些文件的源码仍按 MPL-2.0 可得，并随附许可证文本。Rust 闭包中没有仅 GPL、AGPL、
+仅 LGPL、SSPL、EPL 或非商业条款。全部 432 个注册表 crate 的逐项清单（名称、版本、
+许可证、仓库 URL）见 [`THIRD-PARTY-NOTICES-RUST.csv`](./THIRD-PARTY-NOTICES-RUST.csv)；
+可用 `cargo metadata --locked --format-version 1` 并按相同字段提取复现。锁文件本身
+不记录许可证全文，因此该清单是元数据汇总，不能替代分发二进制时随附所需的许可证文件。
 
 在 Linux 上，桌面版还会链接系统的 WebKitGTK / GTK / GLib 栈。这些由发行版本身提供
 （GNU LGPL 以及 BSD/MIT 类条款），不由本仓库再分发，也正是文档把 Linux 前提写成
@@ -171,6 +180,5 @@ crates.io 索引，无法只靠已提交内容离线生成。分发二进制前�
 |---|---|---|---|
 | 1 | 再分发 `9999.nhx.xml` 的书面授权（§1.4） | 已申请，尚未存档 | 本文件 |
 | 2 | 若授权被拒，用许可证清晰的等价文件替换夹具 | 方案已记录，未开始 | §1.4 |
-| 3 | 为 `src-tauri/Cargo.lock` 的 433 个条目生成逐 crate 许可证报告（§2）——离线不可得 | 未决；分发二进制前需要 | §2 |
 
-*最近一次复核：2026-10-19。*
+*最近一次复核：2026-12-21。*

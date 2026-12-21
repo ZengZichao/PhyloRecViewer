@@ -154,7 +154,7 @@ out of the installed tree at the versions the lockfile resolves to:
 Two packages in that closure carry a **dual** license, and the option taken is
 recorded here rather than left to the reader:
 
-* `dompurify@3.4.17` (via `jspdf`) — `(MPL-2.0 OR Apache-2.0)`, taken under the
+* `dompurify@3.5.1` (via `jspdf`) — `(MPL-2.0 OR Apache-2.0)`, taken under the
   **Apache-2.0** option, so no MPL file-level terms attach to the bundle;
 * `rgbcolor@1.0.1` (via `canvg` ← `jspdf`) — `MIT OR SEE LICENSE IN FEEL-FREE.md`,
   taken under the **MIT** option.
@@ -172,12 +172,25 @@ npm ls --prod --all --parseable | sed 's#.*/node_modules/##' | sort -u   # the s
 npx --yes license-checker --production --summary                          # same, with license strings
 ```
 
-**Not verified here, and tracked as an open item:** the Rust side. `src-tauri/Cargo.lock`
-pins 433 `[[package]]` entries, but a Cargo lockfile records no license field, so a
-crate-license report needs the crates.io index and cannot be produced offline from
-what is committed. Generate it before distribution with
-`cargo install cargo-about` and `cargo about generate <template.hbs>`; Tauri's own
-build output can embed the resulting notice file.
+**Rust side, verified 2026-12-21.** Running `cargo metadata --locked --offline`
+against `src-tauri/Cargo.lock` resolves 433 packages: the workspace crate
+`phylorecviewer 0.4.0` (MIT) plus **432 registry crates**, all of which carry a
+non-empty `license` field in their crates.io metadata. Of those 432 crates, 425
+use permissive MIT / Apache-2.0 / BSD / ISC / Zlib / Unicode-3.0 / Unlicense /
+0BSD / CC0-1.0 terms, and 2 (`r-efi` 5.3.0 and 6.0.0) offer
+`MIT OR Apache-2.0 OR LGPL-2.1-or-later`; for both `r-efi` entries the MIT /
+Apache-2.0 option is taken, so the LGPL alternative does not apply. The remaining
+5 crates — `cssparser 0.36.0`, `cssparser-macros 0.6.1`, `dtoa-short 0.3.5`,
+`option-ext 0.2.0` and `selectors 0.36.1` — are **MPL-2.0**, a file-level weak
+copyleft license: if binaries are redistributed, the source for those files must
+remain available under MPL-2.0 and the license text must be included. No
+GPL-only, AGPL, LGPL-only, SSPL, EPL or non-commercial term appears in the Rust
+closure. The complete crate-by-crate inventory (name, version, license and
+repository URL for all 432 registry crates) is in
+[`THIRD-PARTY-NOTICES-RUST.csv`](./THIRD-PARTY-NOTICES-RUST.csv); regenerate it
+with `cargo metadata --locked --format-version 1` and the same field extraction.
+The lockfile itself records no license text, so this inventory is metadata, not a
+substitute for shipping the required license files alongside a binary.
 
 On Linux the desktop bundle also links the system WebKitGTK / GTK / GLib stack.
 Those are the distribution's own packages (GNU LGPL and BSD/MIT-style terms), are
@@ -206,6 +219,5 @@ are covered by the MIT license with the rest of the repository:
 |---|---|---|---|
 | 1 | Written permission to redistribute `9999.nhx.xml` (§1.4) | requested, not yet on file | this file |
 | 2 | Replace the fixture with a license-clear equivalent if permission is refused | plan recorded, not started | §1.4 |
-| 3 | A generated crate-by-crate license report for the 433 entries in `src-tauri/Cargo.lock` (§2) — not derivable offline | open; needed before binaries are distributed | §2 |
 
-*Last reviewed 2026-10-19.*
+*Last reviewed 2026-12-21.*
